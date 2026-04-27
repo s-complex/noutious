@@ -6,7 +6,7 @@ import type { NoutiousConfig } from '../src/types';
 import pkg from '../package.json';
 
 const fixtureDir = './test/fixture';
-const noutiousConfig: Partial<NoutiousConfig> = { baseDir: fixtureDir, timeZone: 'Asia/Shanghai' };
+const noutiousConfig: Partial<NoutiousConfig> = { baseDir: fixtureDir, timeZone: 'Asia/Shanghai', raw: true };
 
 describe('noutious', () => {
 	test('query posts', async () => {

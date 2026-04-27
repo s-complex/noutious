@@ -4,6 +4,7 @@ export interface NoutiousConfig {
 	draft: boolean;
 	excerpt: string;
 	timeZone: string;
+	raw: boolean;
 }
 
 export interface Post {
@@ -13,9 +14,8 @@ export interface Post {
 	tags?: string[];
 	frontmatter: Record<string, any>;
 	excerpt?: string;
-	source: string;
 	content: string;
-	raw: string;
+	raw?: string;
 	surroundings?: { prev?: Surroundings; next?: Surroundings };
 }
 

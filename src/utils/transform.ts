@@ -3,11 +3,13 @@ import type { Post } from '../types';
 import { fmParser } from './fmParser';
 import { parse } from 'pathe';
 import { formatInTimeZone } from 'date-fns-tz';
+import { processConfig } from './config';
 
 export async function transformPosts(
 	fileList: string[],
 	timeZone: string
 ): Promise<Record<string, Post>> {
+	const config = processConfig();
 	const posts: Record<string, Post> = {};
 
 	const results = await Promise.all(
@@ -16,18 +18,20 @@ export async function transformPosts(
 			const { attributes, excerpt, body } = fmParser(raw);
 			const { title, date, categories, tags, description, ...frontmatter } = attributes;
 
+			const post: Post = {
+				title,
+				date: formatInTimeZone(date, timeZone, "yyyy-MM-dd'T'HH:mm:ssXXX"),
+				categories,
+				tags,
+				excerpt: description || excerpt,
+				frontmatter,
+				content: body,
+				...(config.raw ? { raw } : {}),
+			};
+
 			return {
 				key: parse(path).name,
-				post: {
-					title,
-					date: formatInTimeZone(date, timeZone, "yyyy-MM-dd'T'HH:mm:ssXXX"),
-					categories,
-					tags,
-					excerpt: description || excerpt,
-					frontmatter,
-					content: body,
-					raw,
-				} as Post,
+				post,
 			};
 		})
 	);

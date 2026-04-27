@@ -6,6 +6,7 @@ let defaultConfig: NoutiousConfig = {
 	draft: false,
 	excerpt: '<!-- more -->',
 	timeZone: 'Asia/Shanghai',
+	raw: false,
 };
 
 let userConfig: Partial<NoutiousConfig> = {};
