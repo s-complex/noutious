@@ -23,6 +23,7 @@ const noutious = await createNoutious({
 	draft: false, // draft mode
 	excerpt: '<!-- more -->', // excerpt mark
 	timeZone: 'Asia/Shanghai', // your timezone
+	raw: false, // specify whether to return raw content
 });
 ```
 
@@ -49,9 +50,8 @@ interface Post {
 	tags?: string[];
 	frontmatter: Record<string, any>;
 	excerpt?: string;
-	source: string;
 	content: string;
-	raw: string;
+	raw?: string;
 	surroundings?: { prev?: Surroundings; next?: Surroundings };
 }
 ```
@@ -93,9 +93,8 @@ interface Post {
 	tags?: string[];
 	frontmatter: Record<string, any>;
 	excerpt?: string;
-	source: string;
 	content: string;
-	raw: string;
+	raw?: string;
 	surroundings?: { prev?: Surroundings; next?: Surroundings };
 }
 ```
