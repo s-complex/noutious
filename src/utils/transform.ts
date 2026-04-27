@@ -29,10 +29,7 @@ export async function transformPosts(
 				...(config.raw ? { raw } : {}),
 			};
 
-			return {
-				key: parse(path).name,
-				post,
-			};
+			return { key: parse(path).name, post };
 		})
 	);
 
