@@ -34,9 +34,7 @@ function getNodeOrder(node: DocsTreeNode, pages: Record<string, Doc>): number {
 		}
 	}
 
-	return orders.length > 0
-		? Math.min(...orders)
-		: Number.MAX_SAFE_INTEGER;
+	return orders.length > 0 ? Math.min(...orders) : Number.MAX_SAFE_INTEGER;
 }
 
 function compareNodes(left: DocsTreeNode, right: DocsTreeNode, pages: Record<string, Doc>): number {
@@ -51,48 +49,38 @@ function compareNodes(left: DocsTreeNode, right: DocsTreeNode, pages: Record<str
 }
 
 function getNodeTitle(node: DocsTreeNode, pages: Record<string, Doc>): string {
-    if (node.title) {
-        return node.title;
-    }
+	if (node.title) {
+		return node.title;
+	}
 
-    if (node.pageKey) {
-        return pages[node.pageKey].title;
-    }
+	if (node.pageKey) {
+		return pages[node.pageKey].title;
+	}
 
-    return node.name
-        .split('-')
-        .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-        .join(' ');
+	return node.name
+		.split('-')
+		.map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+		.join(' ');
 }
 
-async function readNavigationConfig(
-	directory: string
-): Promise<DocsNavigationConfig> {
+async function readNavigationConfig(directory: string): Promise<DocsNavigationConfig> {
 	try {
 		const raw = await readFile(join(directory, 'navigation.yml'), 'utf-8');
 		const value = load(raw);
 
 		if (!value || typeof value !== 'object' || Array.isArray(value)) {
-			throw new Error(
-				`${join(directory, 'navigation.yml')} must contain an object`
-			);
+			throw new Error(`${join(directory, 'navigation.yml')} must contain an object`);
 		}
 
 		const config = value as Record<string, unknown>;
 
-		const order =
-			config.order === undefined ? undefined : Number(config.order);
+		const order = config.order === undefined ? undefined : Number(config.order);
 
 		if (order !== undefined && !Number.isFinite(order)) {
-			throw new Error(
-				`${join(directory, 'navigation.yml')} has an invalid order`
-			);
+			throw new Error(`${join(directory, 'navigation.yml')} has an invalid order`);
 		}
 
-		return {
-			title: typeof config.title === 'string' ? config.title : undefined,
-			order,
-		};
+		return { title: typeof config.title === 'string' ? config.title : undefined, order };
 	} catch (error) {
 		if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
 			return {};
@@ -113,10 +101,7 @@ export function insertDoc(root: DocsTreeNode, key: string): void {
 		let child = current.children.get(segment);
 
 		if (!child) {
-			child = {
-				name: segment,
-				children: new Map(),
-			};
+			child = { name: segment, children: new Map() };
 
 			current.children.set(segment, child);
 		}
@@ -138,10 +123,7 @@ export function insertDoc(root: DocsTreeNode, key: string): void {
 	let page = current.children.get(pageName);
 
 	if (!page) {
-		page = {
-			name: pageName,
-			children: new Map(),
-		};
+		page = { name: pageName, children: new Map() };
 
 		current.children.set(pageName, page);
 	}
@@ -149,32 +131,34 @@ export function insertDoc(root: DocsTreeNode, key: string): void {
 	page.pageKey = key;
 }
 
-export function toNavigation(node: DocsTreeNode, pages: Record<string, Doc>, includeSelf: boolean = false): DocNavigationItem[] {
-    const nodes: DocsTreeNode[] = [];
+export function toNavigation(
+	node: DocsTreeNode,
+	pages: Record<string, Doc>,
+	includeSelf: boolean = false
+): DocNavigationItem[] {
+	const nodes: DocsTreeNode[] = [];
 
-    if (includeSelf && node.pageKey) {
-        nodes.push(node);
-    }
+	if (includeSelf && node.pageKey) {
+		nodes.push(node);
+	}
 
-    nodes.push(...node.children.values());
+	nodes.push(...node.children.values());
 
-    nodes.sort((left, right) => compareNodes(left, right, pages));
+	nodes.sort((left, right) => compareNodes(left, right, pages));
 
-    return nodes.map((child) => {
-        const item: DocNavigationItem = {
-            title: getNodeTitle(child, pages),
-        };
+	return nodes.map((child) => {
+		const item: DocNavigationItem = { title: getNodeTitle(child, pages) };
 
-        if (child.pageKey) {
-            item.path = child.pageKey;
-        }
+		if (child.pageKey) {
+			item.path = child.pageKey;
+		}
 
-        if (child.children.size > 0) {
-            item.children = toNavigation(child, pages);
-        }
+		if (child.children.size > 0) {
+			item.children = toNavigation(child, pages);
+		}
 
-        return item;
-    });
+		return item;
+	});
 }
 
 export async function loadNodeConfigs(
@@ -182,9 +166,7 @@ export async function loadNodeConfigs(
 	docsRoot: string,
 	directoryKey = ''
 ): Promise<void> {
-	const directory = directoryKey
-		? join(docsRoot, directoryKey)
-		: docsRoot;
+	const directory = directoryKey ? join(docsRoot, directoryKey) : docsRoot;
 
 	const config = await readNavigationConfig(directory);
 
@@ -192,9 +174,7 @@ export async function loadNodeConfigs(
 	node.order = config.order;
 
 	for (const child of node.children.values()) {
-		const childDirectoryKey = directoryKey
-			? `${directoryKey}/${child.name}`
-			: child.name;
+		const childDirectoryKey = directoryKey ? `${directoryKey}/${child.name}` : child.name;
 
 		await loadNodeConfigs(child, docsRoot, childDirectoryKey);
 	}

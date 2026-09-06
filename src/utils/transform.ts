@@ -110,16 +110,13 @@ export async function transformDocs(fileList: string[]): Promise<Record<string, 
 export async function transformDocsNavigation(
 	pages: Record<string, Doc>
 ): Promise<DocNavigationItem[]> {
-    const root: DocsTreeNode = {
-        name: '',
-        children: new Map(),
-    };
+	const root: DocsTreeNode = { name: '', children: new Map() };
 
-    for (const key of Object.keys(pages)) {
-        insertDoc(root, key);
-    }
+	for (const key of Object.keys(pages)) {
+		insertDoc(root, key);
+	}
 
-    await loadNodeConfigs(root, `${processConfig().baseDir}/docs`);
+	await loadNodeConfigs(root, `${processConfig().baseDir}/docs`);
 
-    return toNavigation(root, pages, true);
+	return toNavigation(root, pages, true);
 }

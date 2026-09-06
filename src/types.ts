@@ -45,8 +45,8 @@ export interface DocSurrounding {
 }
 
 export interface DocsNavigationConfig {
-    title?: string;
-    order?: number;
+	title?: string;
+	order?: number;
 }
 
 export interface DocNavigationItem {
