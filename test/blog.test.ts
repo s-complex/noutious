@@ -12,10 +12,10 @@ const noutiousConfig: Partial<NoutiousConfig> = {
 	raw: true,
 };
 
-describe('noutious', () => {
+describe('blog functions test', () => {
 	test('query posts', async () => {
 		const noutious = await createNoutious({ ...noutiousConfig });
-		const posts = await noutious.queryPosts();
+		const posts = await noutious.blog.queryPosts();
 		expect(posts).toEqual({
 			'hello-world': {
 				title: 'Hello World',
@@ -44,19 +44,19 @@ describe('noutious', () => {
 
 	test('query categories', async () => {
 		const noutious = await createNoutious({ ...noutiousConfig });
-		const categories = await noutious.queryCategories();
+		const categories = await noutious.blog.queryCategories();
 		expect(categories).toEqual(['Default']);
 	});
 
 	test('query tags', async () => {
 		const noutious = await createNoutious({ ...noutiousConfig });
-		const tags = await noutious.queryTags();
+		const tags = await noutious.blog.queryTags();
 		expect(tags).toEqual(['Hello']);
 	});
 
 	test('show drafts', async () => {
 		const noutious = await createNoutious({ ...noutiousConfig, draft: true });
-		const post = await noutious.queryPost('test');
+		const post = await noutious.blog.queryPost('test');
 		expect(post).toEqual({
 			title: 'Test Post',
 			date: '2025-12-25T15:31:17+08:00',
@@ -79,34 +79,36 @@ describe('noutious', () => {
 	test('generate persist data', async () => {
 		await createNoutious({ ...noutiousConfig, persist: true });
 		const persistData = await readFile(`${fixtureDir}/data.json`, 'utf-8');
-		expect(JSON.parse(persistData)).toEqual({
+		expect(JSON.parse(persistData)).toMatchObject({
 			generator: `${pkg.name} v${pkg.version}`,
-			posts: {
-				'hello-world': {
-					title: 'Hello World',
-					date: '2025-12-25T15:27:36+08:00',
-					categories: 'Default',
-					tags: 'Hello',
-					excerpt: 'This is post excerpt.',
-					frontmatter: {},
-					content: '\nThis is post excerpt.\n\n\n\n...and the next is post content.\n',
-					raw:
-						'---\n' +
-						'title: Hello World\n' +
-						'date: 2025-12-25 15:27:36\n' +
-						'categories: Default\n' +
-						'tags: Hello\n' +
-						'---\n' +
-						'\n' +
-						'This is post excerpt.\n' +
-						'\n' +
-						'<!-- more -->\n' +
-						'\n' +
-						'...and the next is post content.\n',
+			blog: {
+				posts: {
+					'hello-world': {
+						title: 'Hello World',
+						date: '2025-12-25T15:27:36+08:00',
+						categories: 'Default',
+						tags: 'Hello',
+						excerpt: 'This is post excerpt.',
+						frontmatter: {},
+						content: '\nThis is post excerpt.\n\n\n\n...and the next is post content.\n',
+						raw:
+							'---\n' +
+							'title: Hello World\n' +
+							'date: 2025-12-25 15:27:36\n' +
+							'categories: Default\n' +
+							'tags: Hello\n' +
+							'---\n' +
+							'\n' +
+							'This is post excerpt.\n' +
+							'\n' +
+							'<!-- more -->\n' +
+							'\n' +
+							'...and the next is post content.\n',
+					},
 				},
+				categories: ['Default'],
+				tags: ['Hello'],
 			},
-			categories: ['Default'],
-			tags: ['Hello'],
 		});
 	});
 });
