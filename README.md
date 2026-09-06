@@ -32,7 +32,7 @@ const noutious = await createNoutious({
 ### Query all posts
 
 ```typescript
-const posts = await noutious.queryPosts({
+const posts = await noutious.blog.queryPosts({
 	// options
 	sort: { date: -1 }, // sort posts by date, value: 1 | -1
 	include: { categories: 'Noutious' }, // filter posts by specific front-matter value
@@ -59,7 +59,7 @@ interface Post {
 ### Query all categories
 
 ```typescript
-const categories = await noutious.queryCategories();
+const categories = await noutious.blog.queryCategories();
 ```
 
 Type: `string | string[]`
@@ -67,7 +67,7 @@ Type: `string | string[]`
 ### Query all tags
 
 ```typescript
-const tags = await noutious.queryTags();
+const tags = await noutious.blog.queryTags();
 ```
 
 Type: `string | string[]`
@@ -75,7 +75,7 @@ Type: `string | string[]`
 ### Query specific posts
 
 ```typescript
-const post = await noutious.queryPost(
+const post = await noutious.blog.queryPost(
 	// query by slug
 	'hello-world',
 	// sort posts by date, for query previous post and next post.
