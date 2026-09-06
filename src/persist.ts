@@ -1,6 +1,11 @@
 import { scan } from './utils/scan';
 import { processConfig } from './utils/config';
-import { transformBlogPosts, transformBlogTaxonomies, transformDocs, transformDocsNavigation } from './utils/transform';
+import {
+	transformBlogPosts,
+	transformBlogTaxonomies,
+	transformDocs,
+	transformDocsNavigation,
+} from './utils/transform';
 import type { Data } from './types';
 import pkg from '../package.json';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -19,7 +24,11 @@ export const persistData = {
 
 		const docsNavigation = transformDocsNavigation(docs);
 
-		const result: Data = { generator: `${pkg.name} v${pkg.version}`, blog: { posts, categories, tags }, docs: { pages: docs, navigation: docsNavigation } };
+		const result: Data = {
+			generator: `${pkg.name} v${pkg.version}`,
+			blog: { posts, categories, tags },
+			docs: { pages: docs, navigation: docsNavigation },
+		};
 
 		await writeFile(`${config.baseDir}/data.json`, JSON.stringify(result, null, 2));
 	},

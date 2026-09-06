@@ -1,5 +1,12 @@
 import { persistData } from './persist';
-import type { Doc, DocNavigationItem, NoutiousConfig, Post, PostsFilterOptions, Surroundings } from './types';
+import type {
+	Doc,
+	DocNavigationItem,
+	NoutiousConfig,
+	Post,
+	PostsFilterOptions,
+	Surroundings,
+} from './types';
 import { processConfig } from './utils/config';
 import { filterAndSortEntries } from './utils/sort';
 import { queryBlogData, queryDocsData } from './data';
@@ -75,35 +82,33 @@ function createBlogData() {
 
 function createDocsData() {
 	let pagesPromise: Promise<Record<string, Doc>> | undefined;
-    let navigationPromise: Promise<DocNavigationItem[]> | undefined;
+	let navigationPromise: Promise<DocNavigationItem[]> | undefined;
 
 	function queryPages() {
-        if (!pagesPromise) {
-            pagesPromise = queryDocsData('pages') as Promise<Record<string, Doc>>;
-        }
+		if (!pagesPromise) {
+			pagesPromise = queryDocsData('pages') as Promise<Record<string, Doc>>;
+		}
 
-        return pagesPromise;
+		return pagesPromise;
 	}
 
 	async function queryPage(key: string) {
-        const pages = await queryPages();
-        const page = pages[key];
+		const pages = await queryPages();
+		const page = pages[key];
 
-        if (!page) {
-            throw new Error(`Doc page "${key}" not found`);
-        }
+		if (!page) {
+			throw new Error(`Doc page "${key}" not found`);
+		}
 
-        return page;
+		return page;
 	}
 
 	function queryNavigation() {
-        if (!navigationPromise) {
-            navigationPromise = queryDocsData(
-                'navigation'
-            ) as Promise<DocNavigationItem[]>;
-        }
+		if (!navigationPromise) {
+			navigationPromise = queryDocsData('navigation') as Promise<DocNavigationItem[]>;
+		}
 
-        return navigationPromise;
+		return navigationPromise;
 	}
 
 	return { queryPages, queryPage, queryNavigation };
@@ -111,10 +116,7 @@ function createDocsData() {
 
 export async function createNoutious(
 	_config?: Partial<NoutiousConfig>
-): Promise<{
-	blog: BlogData;
-	docs: DocsData;
-}> {
+): Promise<{ blog: BlogData; docs: DocsData }> {
 	const config = processConfig(_config);
 
 	if (config.persist) {

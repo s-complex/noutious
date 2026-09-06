@@ -67,9 +67,7 @@ export async function transformBlogTaxonomies(
 	return { categories: Array.from(categories), tags: Array.from(tags) };
 }
 
-export async function transformDocs(
-	fileList: string[]
-): Promise<Record<string, Doc>> {
+export async function transformDocs(fileList: string[]): Promise<Record<string, Doc>> {
 	const config = processConfig();
 	const docs: Record<string, Doc> = {};
 
@@ -80,12 +78,14 @@ export async function transformDocs(
 
 			const { title, order: rawOrder, ...frontmatter } = attributes;
 
-			const path = relative(`${config.baseDir}/docs`, filePath).replace(/\\/g, '/').replace(/\.md$/, '');
+			const path = relative(`${config.baseDir}/docs`, filePath)
+				.replace(/\\/g, '/')
+				.replace(/\.md$/, '');
 
 			const order = rawOrder === undefined ? undefined : Number(rawOrder);
 
 			if (order !== undefined && !Number.isFinite(order)) {
-				consola.error(new Error(`Invalid order in "${filePath}"`))
+				consola.error(new Error(`Invalid order in "${filePath}"`));
 			}
 
 			const doc: Doc = {
@@ -94,9 +94,9 @@ export async function transformDocs(
 				frontmatter,
 				content: body,
 				...(config.raw ? { raw } : {}),
-			}
+			};
 
-			return { path, doc }
+			return { path, doc };
 		})
 	);
 
@@ -107,17 +107,12 @@ export async function transformDocs(
 	return docs;
 }
 
-export function transformDocsNavigation(
-    pages: Record<string, Doc>
-): DocNavigationItem[] {
-    const root: DocsTreeNode = {
-        name: '',
-        children: new Map(),
-    };
+export function transformDocsNavigation(pages: Record<string, Doc>): DocNavigationItem[] {
+	const root: DocsTreeNode = { name: '', children: new Map() };
 
-    for (const key of Object.keys(pages)) {
-        insertDoc(root, key);
-    }
+	for (const key of Object.keys(pages)) {
+		insertDoc(root, key);
+	}
 
-    return toNavigation(root, pages);
+	return toNavigation(root, pages);
 }

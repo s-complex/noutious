@@ -5,11 +5,7 @@ import { transformDocs, transformDocsNavigation } from '../src/utils/transform';
 import { processConfig } from '../src/utils/config';
 import type { NoutiousConfig } from '../src/types';
 
-const config: Partial<NoutiousConfig> = {
-	baseDir: './test/fixture',
-	persist: false,
-	raw: false,
-};
+const config: Partial<NoutiousConfig> = { baseDir: './test/fixture', persist: false, raw: false };
 
 describe('docs functions test', () => {
 	test('transforms markdown files using relative keys', async () => {
@@ -42,34 +38,15 @@ describe('docs functions test', () => {
 			{
 				title: 'Guide',
 				children: [
-					{
-						title: 'Installation',
-						path: 'guide/install',
-					},
+					{ title: 'Installation', path: 'guide/install' },
 					{
 						title: 'Advanced',
-						children: [
-							{
-								title: 'Configuration',
-								path: 'guide/advanced/config',
-							},
-						],
+						children: [{ title: 'Configuration', path: 'guide/advanced/config' }],
 					},
-					{
-						title: 'Introduction',
-						path: 'guide/intro',
-					},
+					{ title: 'Introduction', path: 'guide/intro' },
 				],
 			},
-			{
-				title: 'Reference',
-				children: [
-					{
-						title: 'API Reference',
-						path: 'reference/api',
-					},
-				],
-			},
+			{ title: 'Reference', children: [{ title: 'API Reference', path: 'reference/api' }] },
 		]);
 	});
 
@@ -77,10 +54,7 @@ describe('docs functions test', () => {
 		const noutious = await createNoutious(config);
 		const page = await noutious.docs.queryPage('guide/install');
 
-		expect(page).toMatchObject({
-			title: 'Installation',
-			order: 1,
-		});
+		expect(page).toMatchObject({ title: 'Installation', order: 1 });
 	});
 
 	test('throws for a missing page', async () => {

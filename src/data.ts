@@ -1,4 +1,9 @@
-import { transformBlogPosts, transformBlogTaxonomies, transformDocs, transformDocsNavigation } from './utils/transform';
+import {
+	transformBlogPosts,
+	transformBlogTaxonomies,
+	transformDocs,
+	transformDocsNavigation,
+} from './utils/transform';
 import type { Doc, DocNavigationItem, Post } from './types';
 import { scan } from './utils/scan';
 import { processConfig } from './utils/config';
@@ -23,7 +28,11 @@ export async function queryBlogData(
 		}
 
 		case 'categories': {
-			if (persist && Array.isArray(persist.blog.categories) && persist.blog.categories.length > 0) {
+			if (
+				persist &&
+				Array.isArray(persist.blog.categories) &&
+				persist.blog.categories.length > 0
+			) {
 				return persist.blog.categories;
 			}
 
@@ -43,27 +52,27 @@ export async function queryBlogData(
 export async function queryDocsData(
 	queryType: 'pages' | 'navigation'
 ): Promise<Record<string, Doc> | DocNavigationItem[]> {
-    const persist = await persistData.read();
+	const persist = await persistData.read();
 
-    switch (queryType) {
-        case 'pages': {
-            if (persist?.docs?.pages) {
-                return persist.docs.pages;
-            }
+	switch (queryType) {
+		case 'pages': {
+			if (persist?.docs?.pages) {
+				return persist.docs.pages;
+			}
 
-            const fileList = await scan('docs');
-            return transformDocs(fileList);
-        }
+			const fileList = await scan('docs');
+			return transformDocs(fileList);
+		}
 
-        case 'navigation': {
-            if (persist?.docs?.navigation) {
-                return persist.docs.navigation;
-            }
+		case 'navigation': {
+			if (persist?.docs?.navigation) {
+				return persist.docs.navigation;
+			}
 
-            const fileList = await scan('docs');
-            const pages = await transformDocs(fileList);
+			const fileList = await scan('docs');
+			const pages = await transformDocs(fileList);
 
-            return transformDocsNavigation(pages);
-        }
-    }
+			return transformDocsNavigation(pages);
+		}
+	}
 }

@@ -46,13 +46,6 @@ export interface DocNavigationItem {
 
 export interface Data {
 	generator: string;
-	blog: {
-		posts: Record<string, Post>;
-		categories: string[];
-		tags: string[];
-	};
-	docs: {
-		pages: Record<string, Doc>;
-		navigation: DocNavigationItem[];
-	}
+	blog: { posts: Record<string, Post>; categories: string[]; tags: string[] };
+	docs: { pages: Record<string, Doc>; navigation: DocNavigationItem[] };
 }
