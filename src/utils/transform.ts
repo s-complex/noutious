@@ -1,11 +1,14 @@
+import type { Post, Doc, DocNavigationItem } from '../types';
+import type { DocsTreeNode } from './docsNavigation';
 import { readFile } from 'node:fs/promises';
-import type { Post } from '../types';
+import { parse, relative } from 'pathe';
 import { fmParser } from './fmParser';
-import { parse } from 'pathe';
 import { formatInTimeZone } from 'date-fns-tz';
+import { insertDoc, toNavigation } from './docsNavigation';
 import { processConfig } from './config';
+import { consola } from 'consola';
 
-export async function transformPosts(
+export async function transformBlogPosts(
 	fileList: string[],
 	timeZone: string
 ): Promise<Record<string, Post>> {
@@ -40,7 +43,7 @@ export async function transformPosts(
 	return posts;
 }
 
-export async function transformTaxonomies(
+export async function transformBlogTaxonomies(
 	fileList: string[]
 ): Promise<{ categories: string[]; tags: string[] }> {
 	const categories = new Set<string>();
@@ -62,4 +65,59 @@ export async function transformTaxonomies(
 	}
 
 	return { categories: Array.from(categories), tags: Array.from(tags) };
+}
+
+export async function transformDocs(
+	fileList: string[]
+): Promise<Record<string, Doc>> {
+	const config = processConfig();
+	const docs: Record<string, Doc> = {};
+
+	const results = await Promise.all(
+		fileList.map(async (filePath) => {
+			const raw = await readFile(filePath, 'utf-8');
+			const { attributes, body } = fmParser(raw);
+
+			const { title, order: rawOrder, ...frontmatter } = attributes;
+
+			const path = relative(`${config.baseDir}/docs`, filePath).replace(/\\/g, '/').replace(/\.md$/, '');
+
+			const order = rawOrder === undefined ? undefined : Number(rawOrder);
+
+			if (order !== undefined && !Number.isFinite(order)) {
+				consola.error(new Error(`Invalid order in "${filePath}"`))
+			}
+
+			const doc: Doc = {
+				title: title || parse(filePath).name,
+				order,
+				frontmatter,
+				content: body,
+				...(config.raw ? { raw } : {}),
+			}
+
+			return { path, doc }
+		})
+	);
+
+	for (const { path, doc } of results) {
+		docs[path] = doc;
+	}
+
+	return docs;
+}
+
+export function transformDocsNavigation(
+    pages: Record<string, Doc>
+): DocNavigationItem[] {
+    const root: DocsTreeNode = {
+        name: '',
+        children: new Map(),
+    };
+
+    for (const key of Object.keys(pages)) {
+        insertDoc(root, key);
+    }
+
+    return toNavigation(root, pages);
 }

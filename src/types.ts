@@ -24,15 +24,35 @@ export interface Surroundings {
 	title: string;
 }
 
-export interface Data {
-	generator: string;
-	posts: Record<string, Post>;
-	categories: string[];
-	tags: string[];
-}
-
 export interface PostsFilterOptions {
 	sort?: { date?: 1 | -1 };
 	includes?: Record<string, any>;
 	limit?: number;
+}
+
+export interface Doc {
+	title: string;
+	order?: number;
+	frontmatter: Record<string, any>;
+	content: string;
+	raw?: string;
+}
+
+export interface DocNavigationItem {
+	title: string;
+	path?: string;
+	children?: DocNavigationItem[];
+}
+
+export interface Data {
+	generator: string;
+	blog: {
+		posts: Record<string, Post>;
+		categories: string[];
+		tags: string[];
+	};
+	docs: {
+		pages: Record<string, Doc>;
+		navigation: DocNavigationItem[];
+	}
 }

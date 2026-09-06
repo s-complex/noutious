@@ -1,6 +1,6 @@
 import { scan } from './utils/scan';
 import { processConfig } from './utils/config';
-import { transformPosts, transformTaxonomies } from './utils/transform';
+import { transformBlogPosts, transformBlogTaxonomies, transformDocs, transformDocsNavigation } from './utils/transform';
 import type { Data } from './types';
 import pkg from '../package.json';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -8,13 +8,18 @@ import { readFile, writeFile } from 'node:fs/promises';
 export const persistData = {
 	async write(): Promise<void> {
 		const config = processConfig();
-		const fileList = await scan();
+		const blogFileList = await scan('blog');
+		const docsFileList = await scan('docs');
 
-		const [posts, { categories, tags }] = await Promise.all([
-			transformPosts(fileList, config.timeZone),
-			transformTaxonomies(fileList),
+		const [posts, { categories, tags }, docs] = await Promise.all([
+			transformBlogPosts(blogFileList, config.timeZone),
+			transformBlogTaxonomies(blogFileList),
+			transformDocs(docsFileList),
 		]);
-		const result: Data = { generator: `${pkg.name} v${pkg.version}`, posts, categories, tags };
+
+		const docsNavigation = transformDocsNavigation(docs);
+
+		const result: Data = { generator: `${pkg.name} v${pkg.version}`, blog: { posts, categories, tags }, docs: { pages: docs, navigation: docsNavigation } };
 
 		await writeFile(`${config.baseDir}/data.json`, JSON.stringify(result, null, 2));
 	},

@@ -1,26 +1,26 @@
 import { persistData } from './persist';
-import type { NoutiousConfig, Post, PostsFilterOptions, Surroundings } from './types';
+import type { Doc, DocNavigationItem, NoutiousConfig, Post, PostsFilterOptions, Surroundings } from './types';
 import { processConfig } from './utils/config';
 import { filterAndSortEntries } from './utils/sort';
-import { queryData } from './data';
+import { queryBlogData, queryDocsData } from './data';
 import { consola } from 'consola';
 
-export async function createNoutious(
-	_config?: Partial<NoutiousConfig>
-): Promise<{
-	queryPosts: (options?: PostsFilterOptions) => Promise<{ [k: string]: Post }>;
+interface BlogData {
+	queryPosts: (options?: PostsFilterOptions) => Promise<Record<string, Post>>;
 	queryCategories: () => Promise<string[]>;
 	queryTags: () => Promise<string[]>;
 	queryPost: (slug: string, options?: PostsFilterOptions) => Promise<Post>;
-}> {
-	const config = processConfig(_config);
+}
 
-	if (config.persist) {
-		await persistData.write();
-	}
+interface DocsData {
+	queryPages: () => Promise<Record<string, Doc>>;
+	queryPage: (key: string) => Promise<Doc>;
+	queryNavigation: () => Promise<DocNavigationItem[]>;
+}
 
+function createBlogData() {
 	async function queryPosts(options: PostsFilterOptions = {}) {
-		const posts = (await queryData('posts')) as Record<string, Post>;
+		const posts = (await queryBlogData('posts')) as Record<string, Post>;
 		const { sort, includes = {} } = options;
 
 		const entries = Object.entries(posts);
@@ -33,15 +33,15 @@ export async function createNoutious(
 	}
 
 	async function queryCategories(): Promise<string[]> {
-		return (await queryData('categories')) as string[];
+		return (await queryBlogData('categories')) as string[];
 	}
 
 	async function queryTags(): Promise<string[]> {
-		return (await queryData('tags')) as string[];
+		return (await queryBlogData('tags')) as string[];
 	}
 
 	async function queryPost(slug: string, options: PostsFilterOptions = {}): Promise<Post> {
-		const posts = (await queryData('posts')) as Record<string, Post>;
+		const posts = (await queryBlogData('posts')) as Record<string, Post>;
 		const { sort } = options;
 
 		let entries = Object.entries(posts);
@@ -71,4 +71,55 @@ export async function createNoutious(
 	}
 
 	return { queryPosts, queryCategories, queryTags, queryPost };
+}
+
+function createDocsData() {
+	let pagesPromise: Promise<Record<string, Doc>> | undefined;
+    let navigationPromise: Promise<DocNavigationItem[]> | undefined;
+
+	function queryPages() {
+        if (!pagesPromise) {
+            pagesPromise = queryDocsData('pages') as Promise<Record<string, Doc>>;
+        }
+
+        return pagesPromise;
+	}
+
+	async function queryPage(key: string) {
+        const pages = await queryPages();
+        const page = pages[key];
+
+        if (!page) {
+            throw new Error(`Doc page "${key}" not found`);
+        }
+
+        return page;
+	}
+
+	function queryNavigation() {
+        if (!navigationPromise) {
+            navigationPromise = queryDocsData(
+                'navigation'
+            ) as Promise<DocNavigationItem[]>;
+        }
+
+        return navigationPromise;
+	}
+
+	return { queryPages, queryPage, queryNavigation };
+}
+
+export async function createNoutious(
+	_config?: Partial<NoutiousConfig>
+): Promise<{
+	blog: BlogData;
+	docs: DocsData;
+}> {
+	const config = processConfig(_config);
+
+	if (config.persist) {
+		await persistData.write();
+	}
+
+	return { blog: createBlogData(), docs: createDocsData() };
 }
