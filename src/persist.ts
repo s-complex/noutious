@@ -22,7 +22,7 @@ export const persistData = {
 			transformDocs(docsFileList),
 		]);
 
-		const docsNavigation = transformDocsNavigation(docs);
+		const docsNavigation = await transformDocsNavigation(docs);
 
 		const result: Data = {
 			generator: `${pkg.name} v${pkg.version}`,

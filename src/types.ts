@@ -36,6 +36,17 @@ export interface Doc {
 	frontmatter: Record<string, any>;
 	content: string;
 	raw?: string;
+	surroundings?: { prev?: DocSurrounding; next?: DocSurrounding };
+}
+
+export interface DocSurrounding {
+	key: string;
+	title: string;
+}
+
+export interface DocsNavigationConfig {
+    title?: string;
+    order?: number;
 }
 
 export interface DocNavigationItem {

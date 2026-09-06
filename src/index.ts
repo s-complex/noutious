@@ -2,6 +2,7 @@ import { persistData } from './persist';
 import type {
 	Doc,
 	DocNavigationItem,
+	DocSurrounding,
 	NoutiousConfig,
 	Post,
 	PostsFilterOptions,
@@ -81,15 +82,8 @@ function createBlogData() {
 }
 
 function createDocsData() {
-	let pagesPromise: Promise<Record<string, Doc>> | undefined;
-	let navigationPromise: Promise<DocNavigationItem[]> | undefined;
-
-	function queryPages() {
-		if (!pagesPromise) {
-			pagesPromise = queryDocsData('pages') as Promise<Record<string, Doc>>;
-		}
-
-		return pagesPromise;
+	function queryPages(): Promise<Record<string, Doc>> {
+		return queryDocsData('pages') as Promise<Record<string, Doc>>;
 	}
 
 	async function queryPage(key: string) {
@@ -100,15 +94,37 @@ function createDocsData() {
 			throw new Error(`Doc page "${key}" not found`);
 		}
 
-		return page;
-	}
+		const navigation = await queryNavigation();
+		const orderedKeys: string[] = [];
 
-	function queryNavigation() {
-		if (!navigationPromise) {
-			navigationPromise = queryDocsData('navigation') as Promise<DocNavigationItem[]>;
+		function collectPageKeys(items: DocNavigationItem[]): void {
+			for (const item of items) {
+				if (item.path && pages[item.path]) {
+					orderedKeys.push(item.path);
+				}
+
+				if (item.children) {
+					collectPageKeys(item.children);
+				}
+			}
 		}
 
-		return navigationPromise;
+		collectPageKeys(navigation);
+		const index = orderedKeys.indexOf(key);
+		const toSurrounding = (pageKey?: string): DocSurrounding | undefined =>
+			pageKey ? { key: pageKey, title: pages[pageKey].title } : undefined;
+
+		return {
+			...page,
+			surroundings: {
+				prev: toSurrounding(orderedKeys[index - 1]),
+				next: toSurrounding(orderedKeys[index + 1]),
+			},
+		};
+	}
+
+	function queryNavigation(): Promise<DocNavigationItem[]> {
+		return queryDocsData('navigation') as Promise<DocNavigationItem[]>;
 	}
 
 	return { queryPages, queryPage, queryNavigation };

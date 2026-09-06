@@ -1,21 +1,30 @@
-import type { Doc, DocNavigationItem } from '../types';
+import type { Doc, DocNavigationItem, DocsNavigationConfig } from '../types';
+import { readFile } from 'node:fs/promises';
+import { load } from 'js-yaml';
+import { join } from 'pathe';
 
 export interface DocsTreeNode {
 	name: string;
 	pageKey?: string;
+	title?: string;
+	order?: number;
 	children: Map<string, DocsTreeNode>;
 }
 
 function getNodeOrder(node: DocsTreeNode, pages: Record<string, Doc>): number {
-	const orders: number[] = [];
+	if (node.order !== undefined) {
+		return node.order;
+	}
 
 	if (node.pageKey) {
-		const order = pages[node.pageKey].order;
+		const pageOrder = pages[node.pageKey].order;
 
-		if (order !== undefined) {
-			orders.push(order);
+		if (pageOrder !== undefined) {
+			return pageOrder;
 		}
 	}
+
+	const orders: number[] = [];
 
 	for (const child of node.children.values()) {
 		const order = getNodeOrder(child, pages);
@@ -25,7 +34,9 @@ function getNodeOrder(node: DocsTreeNode, pages: Record<string, Doc>): number {
 		}
 	}
 
-	return orders.length > 0 ? Math.min(...orders) : Number.MAX_SAFE_INTEGER;
+	return orders.length > 0
+		? Math.min(...orders)
+		: Number.MAX_SAFE_INTEGER;
 }
 
 function compareNodes(left: DocsTreeNode, right: DocsTreeNode, pages: Record<string, Doc>): number {
@@ -40,25 +51,72 @@ function compareNodes(left: DocsTreeNode, right: DocsTreeNode, pages: Record<str
 }
 
 function getNodeTitle(node: DocsTreeNode, pages: Record<string, Doc>): string {
-	if (node.pageKey) {
-		return pages[node.pageKey].title;
-	}
+    if (node.title) {
+        return node.title;
+    }
 
-	return node.name
-		.split('-')
-		.map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-		.join(' ');
+    if (node.pageKey) {
+        return pages[node.pageKey].title;
+    }
+
+    return node.name
+        .split('-')
+        .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+        .join(' ');
+}
+
+async function readNavigationConfig(
+	directory: string
+): Promise<DocsNavigationConfig> {
+	try {
+		const raw = await readFile(join(directory, 'navigation.yml'), 'utf-8');
+		const value = load(raw);
+
+		if (!value || typeof value !== 'object' || Array.isArray(value)) {
+			throw new Error(
+				`${join(directory, 'navigation.yml')} must contain an object`
+			);
+		}
+
+		const config = value as Record<string, unknown>;
+
+		const order =
+			config.order === undefined ? undefined : Number(config.order);
+
+		if (order !== undefined && !Number.isFinite(order)) {
+			throw new Error(
+				`${join(directory, 'navigation.yml')} has an invalid order`
+			);
+		}
+
+		return {
+			title: typeof config.title === 'string' ? config.title : undefined,
+			order,
+		};
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+			return {};
+		}
+
+		throw error;
+	}
 }
 
 export function insertDoc(root: DocsTreeNode, key: string): void {
 	const segments = key.split('/').filter(Boolean);
+	const isIndex = segments.at(-1) === 'index';
+	const directorySegments = segments.slice(0, -1);
+
 	let current = root;
 
-	for (const segment of segments) {
+	for (const segment of directorySegments) {
 		let child = current.children.get(segment);
 
 		if (!child) {
-			child = { name: segment, children: new Map() };
+			child = {
+				name: segment,
+				children: new Map(),
+			};
 
 			current.children.set(segment, child);
 		}
@@ -66,25 +124,78 @@ export function insertDoc(root: DocsTreeNode, key: string): void {
 		current = child;
 	}
 
-	current.pageKey = key;
+	if (isIndex) {
+		current.pageKey = key;
+		return;
+	}
+
+	const pageName = segments.at(-1);
+
+	if (!pageName) {
+		return;
+	}
+
+	let page = current.children.get(pageName);
+
+	if (!page) {
+		page = {
+			name: pageName,
+			children: new Map(),
+		};
+
+		current.children.set(pageName, page);
+	}
+
+	page.pageKey = key;
 }
 
-export function toNavigation(node: DocsTreeNode, pages: Record<string, Doc>): DocNavigationItem[] {
-	const children = Array.from(node.children.values()).sort((left, right) =>
-		compareNodes(left, right, pages)
-	);
+export function toNavigation(node: DocsTreeNode, pages: Record<string, Doc>, includeSelf: boolean = false): DocNavigationItem[] {
+    const nodes: DocsTreeNode[] = [];
 
-	return children.map((child) => {
-		const navigationItem: DocNavigationItem = { title: getNodeTitle(child, pages) };
+    if (includeSelf && node.pageKey) {
+        nodes.push(node);
+    }
 
-		if (child.pageKey) {
-			navigationItem.path = child.pageKey;
-		}
+    nodes.push(...node.children.values());
 
-		if (child.children.size > 0) {
-			navigationItem.children = toNavigation(child, pages);
-		}
+    nodes.sort((left, right) => compareNodes(left, right, pages));
 
-		return navigationItem;
-	});
+    return nodes.map((child) => {
+        const item: DocNavigationItem = {
+            title: getNodeTitle(child, pages),
+        };
+
+        if (child.pageKey) {
+            item.path = child.pageKey;
+        }
+
+        if (child.children.size > 0) {
+            item.children = toNavigation(child, pages);
+        }
+
+        return item;
+    });
+}
+
+export async function loadNodeConfigs(
+	node: DocsTreeNode,
+	docsRoot: string,
+	directoryKey = ''
+): Promise<void> {
+	const directory = directoryKey
+		? join(docsRoot, directoryKey)
+		: docsRoot;
+
+	const config = await readNavigationConfig(directory);
+
+	node.title = config.title;
+	node.order = config.order;
+
+	for (const child of node.children.values()) {
+		const childDirectoryKey = directoryKey
+			? `${directoryKey}/${child.name}`
+			: child.name;
+
+		await loadNodeConfigs(child, docsRoot, childDirectoryKey);
+	}
 }

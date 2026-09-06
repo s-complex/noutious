@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { parse, relative } from 'pathe';
 import { fmParser } from './fmParser';
 import { formatInTimeZone } from 'date-fns-tz';
-import { insertDoc, toNavigation } from './docsNavigation';
+import { insertDoc, toNavigation, loadNodeConfigs } from './docsNavigation';
 import { processConfig } from './config';
 import { consola } from 'consola';
 
@@ -107,12 +107,19 @@ export async function transformDocs(fileList: string[]): Promise<Record<string, 
 	return docs;
 }
 
-export function transformDocsNavigation(pages: Record<string, Doc>): DocNavigationItem[] {
-	const root: DocsTreeNode = { name: '', children: new Map() };
+export async function transformDocsNavigation(
+	pages: Record<string, Doc>
+): Promise<DocNavigationItem[]> {
+    const root: DocsTreeNode = {
+        name: '',
+        children: new Map(),
+    };
 
-	for (const key of Object.keys(pages)) {
-		insertDoc(root, key);
-	}
+    for (const key of Object.keys(pages)) {
+        insertDoc(root, key);
+    }
 
-	return toNavigation(root, pages);
+    await loadNodeConfigs(root, `${processConfig().baseDir}/docs`);
+
+    return toNavigation(root, pages, true);
 }

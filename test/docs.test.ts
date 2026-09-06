@@ -32,7 +32,7 @@ describe('docs functions test', () => {
 		processConfig(config);
 		const fileList = await scan('docs');
 		const pages = await transformDocs(fileList);
-		const navigation = transformDocsNavigation(pages);
+		const navigation = await transformDocsNavigation(pages);
 
 		expect(navigation).toEqual([
 			{
@@ -65,7 +65,7 @@ describe('docs functions test', () => {
 		);
 	});
 
-	test('reuses page and navigation promises within an instance', async () => {
+	test('queries pages and navigation within one instance', async () => {
 		const noutious = await createNoutious(config);
 
 		const firstPages = await noutious.docs.queryPages();
@@ -73,7 +73,7 @@ describe('docs functions test', () => {
 		const firstNavigation = await noutious.docs.queryNavigation();
 		const secondNavigation = await noutious.docs.queryNavigation();
 
-		expect(secondPages).toBe(firstPages);
-		expect(secondNavigation).toBe(firstNavigation);
+		expect(secondPages).toEqual(firstPages);
+		expect(secondNavigation).toEqual(firstNavigation);
 	});
 });
