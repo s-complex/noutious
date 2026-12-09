@@ -1,6 +1,6 @@
 import type { NoutiousConfig } from '../types';
 
-let defaultConfig: NoutiousConfig = {
+const defaultConfig: NoutiousConfig = {
 	baseDir: './',
 	persist: false,
 	draft: false,
@@ -9,11 +9,6 @@ let defaultConfig: NoutiousConfig = {
 	raw: false,
 };
 
-let userConfig: Partial<NoutiousConfig> = {};
-
-export function processConfig(_config?: Partial<NoutiousConfig>): NoutiousConfig {
-	if (_config) {
-		userConfig = _config;
-	}
-	return { ...defaultConfig, ...userConfig };
+export function processConfig(config: Partial<NoutiousConfig> = {}): NoutiousConfig {
+	return { ...defaultConfig, ...config };
 }

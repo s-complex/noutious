@@ -1,32 +1,63 @@
-import type { Post } from '../types';
-
 function getNestedValue(obj: any, path: string): any {
 	return path.split('.').reduce((acc, key) => acc?.[key], obj);
 }
 
-export function filterAndSortEntries(
-	entries: [string, Post][],
+export type EntryComparator<T> = (a: T, b: T) => number;
+
+export function createFieldSorter<T extends Record<string, any>>(
+	sort: Record<string, 1 | -1>
+): EntryComparator<T> {
+	const fields = Object.entries(sort);
+
+	return (a, b) => {
+		for (const [path, direction] of fields) {
+			const left = getNestedValue(a, path);
+			const right = getNestedValue(b, path);
+
+			if (left === right) {
+				continue;
+			}
+
+			if (left === undefined || left === null) {
+				return 1;
+			}
+
+			if (right === undefined || right === null) {
+				return -1;
+			}
+
+			const comparison = left < right ? -1 : left > right ? 1 : 0;
+
+			if (comparison !== 0) {
+				return direction === 1 ? comparison : -comparison;
+			}
+		}
+
+		return 0;
+	};
+}
+
+export function filterAndSortEntries<T extends Record<string, any>>(
+	entries: [string, T][],
 	includes: Record<string, any> = {},
-	sort?: { date?: 1 | -1 }
-): [string, Post][] {
-	let filtered = entries.filter(([_, post]) => {
+	sort?: EntryComparator<T>
+): [string, T][] {
+	const filtered = entries.filter(([, entry]) => {
 		for (const [key, expected] of Object.entries(includes)) {
-			const value = getNestedValue(post, key);
+			const value = getNestedValue(entry, key);
+
 			if (Array.isArray(value)) {
 				if (!value.includes(expected)) return false;
 			} else {
 				if (value !== expected) return false;
 			}
 		}
+
 		return true;
 	});
 
-	if (sort?.date) {
-		const timeOf = (p: Post) => new Date(p.date as string).getTime();
-
-		filtered.sort(([, a], [, b]) =>
-			sort.date === 1 ? timeOf(a) - timeOf(b) : timeOf(b) - timeOf(a)
-		);
+	if (sort) {
+		filtered.sort(([, a], [, b]) => sort(a, b));
 	}
 
 	return filtered;

@@ -1,23 +1,32 @@
 import { persistData } from './persist';
 import type {
+	CollectionDef,
 	Doc,
 	DocNavigationItem,
-	DocSurrounding,
+	Entry,
 	NoutiousConfig,
 	Post,
 	PostsFilterOptions,
-	Surroundings,
+	QueryOptions,
 } from './types';
+import { blog, docs, validateCollections } from './collections';
+import { createRuntime, getIndex, getRuntime } from './store';
+import type { CollectionRuntime } from './store';
 import { processConfig } from './utils/config';
-import { filterAndSortEntries } from './utils/sort';
-import { queryBlogData, queryDocsData } from './data';
-import { consola } from 'consola';
+import { createFieldSorter, filterAndSortEntries } from './utils/sort';
+import type { EntryComparator } from './utils/sort';
+import { NotFoundError } from './errors';
+import { collectNavigationKeys, createSurroundings } from './query';
+
+export { NotFoundError } from './errors';
+export { defineCollection } from './collections';
+export type { CollectionDef, DeriveContext, Entry, IndexProvider, QueryOptions } from './types';
 
 interface BlogData {
 	queryPosts: (options?: PostsFilterOptions) => Promise<Record<string, Post>>;
 	queryCategories: () => Promise<string[]>;
 	queryTags: () => Promise<string[]>;
-	queryPost: (slug: string, options?: PostsFilterOptions) => Promise<Post>;
+	queryPost: (key: string, options?: PostsFilterOptions) => Promise<Post>;
 }
 
 interface DocsData {
@@ -26,118 +35,208 @@ interface DocsData {
 	queryNavigation: () => Promise<DocNavigationItem[]>;
 }
 
-function createBlogData() {
-	async function queryPosts(options: PostsFilterOptions = {}) {
-		const posts = (await queryBlogData('posts')) as Record<string, Post>;
-		const { sort, includes = {} } = options;
+export interface Noutious {
+	blog: BlogData;
+	docs: DocsData;
+	query: <T extends Entry = Entry>(
+		collection: string,
+		options?: QueryOptions
+	) => Promise<Record<string, T>>;
+	queryEntry: <T extends Entry = Entry>(collection: string, key: string) => Promise<T>;
+	index: <T = unknown>(collection: string, name: string) => Promise<T>;
+}
 
-		const entries = Object.entries(posts);
-		const sorted = filterAndSortEntries(entries, includes, sort);
+function createDateSorter(direction: 1 | -1): EntryComparator<Post> {
+	return (a, b) => {
+		const aTime = a.date ? new Date(a.date).getTime() : Number.NaN;
+		const bTime = b.date ? new Date(b.date).getTime() : Number.NaN;
 
+		if (Number.isNaN(aTime) && Number.isNaN(bTime)) {
+			return 0;
+		}
+
+		if (Number.isNaN(aTime)) {
+			return 1;
+		}
+
+		if (Number.isNaN(bTime)) {
+			return -1;
+		}
+
+		return direction === 1 ? aTime - bTime : bTime - aTime;
+	};
+}
+
+function createBlogData(config: NoutiousConfig, runtime: CollectionRuntime<Post>) {
+	const posts = runtime.data.entries;
+
+	function queryPosts(options: PostsFilterOptions = {}): Promise<Record<string, Post>> {
+		const sorter = options.sort?.date ? createDateSorter(options.sort.date) : undefined;
+		const filtered = filterAndSortEntries(
+			Object.entries(posts),
+			options.includes ?? {},
+			sorter
+		);
 		const limited =
-			options.limit && options.limit > 0 ? sorted.slice(0, options.limit) : sorted;
+			options.limit && options.limit > 0 ? filtered.slice(0, options.limit) : filtered;
 
-		return Object.fromEntries(limited);
+		return Promise.resolve(
+			Object.fromEntries(limited.map(([key, post]) => [key, { ...post }]))
+		);
 	}
 
 	async function queryCategories(): Promise<string[]> {
-		return (await queryBlogData('categories')) as string[];
+		const taxonomies = await getIndex<{ categories: string[]; tags: string[] }>(
+			runtime,
+			'taxonomies'
+		);
+
+		return [...taxonomies.categories];
 	}
 
 	async function queryTags(): Promise<string[]> {
-		return (await queryBlogData('tags')) as string[];
+		const taxonomies = await getIndex<{ categories: string[]; tags: string[] }>(
+			runtime,
+			'taxonomies'
+		);
+
+		return [...taxonomies.tags];
 	}
 
-	async function queryPost(slug: string, options: PostsFilterOptions = {}): Promise<Post> {
-		const posts = (await queryBlogData('posts')) as Record<string, Post>;
-		const { sort } = options;
+	function queryPost(key: string, options: PostsFilterOptions = {}): Promise<Post> {
+		const direction = options.sort?.date ?? -1;
+		const entries = filterAndSortEntries(
+			Object.entries(posts),
+			{},
+			createDateSorter(direction)
+		);
+		const index = entries.findIndex(([entryKey]) => entryKey === key);
 
-		let entries = Object.entries(posts);
-
-		const sortForSurroundings = sort || { date: -1 };
-		entries = filterAndSortEntries(entries, {}, sortForSurroundings);
-
-		const idx = entries.findIndex(([key]) => key === slug);
-
-		if (idx === -1) {
-			consola.error(new Error(`Post with slug "${slug}" not found`));
+		if (index === -1) {
+			return Promise.reject(new NotFoundError('blog', key, config.baseDir));
 		}
 
-		const post = entries[idx][1];
+		const orderedKeys = entries.map(([entryKey]) => entryKey);
 
-		const toSurround = (entry?: [string, Post]): Surroundings | undefined =>
-			entry ? { slug: entry[0], title: entry[1].title } : undefined;
-
-		const isAscending = sort?.date === 1;
-
-		post.surroundings = {
-			prev: toSurround(isAscending ? entries[idx - 1] : entries[idx + 1]),
-			next: toSurround(isAscending ? entries[idx + 1] : entries[idx - 1]),
-		};
-
-		return post;
+		return Promise.resolve({
+			...entries[index][1],
+			surroundings: createSurroundings(orderedKeys, key, posts, {
+				reverse: direction === -1,
+			}),
+		});
 	}
 
 	return { queryPosts, queryCategories, queryTags, queryPost };
 }
 
-function createDocsData() {
+function createDocsData(config: NoutiousConfig, runtime: CollectionRuntime<Doc>) {
+	const pages = runtime.data.entries;
+
 	function queryPages(): Promise<Record<string, Doc>> {
-		return queryDocsData('pages') as Promise<Record<string, Doc>>;
+		return Promise.resolve({ ...pages });
 	}
 
-	async function queryPage(key: string) {
-		const pages = await queryPages();
-		const page = pages[key];
+	async function queryPage(key: string): Promise<Doc> {
+		const page = Object.prototype.hasOwnProperty.call(pages, key) ? pages[key] : undefined;
 
 		if (!page) {
-			throw new Error(`Doc page "${key}" not found`);
+			throw new NotFoundError('docs', key, config.baseDir);
 		}
 
-		const navigation = await queryNavigation();
-		const orderedKeys: string[] = [];
+		const navigation = await getIndex<DocNavigationItem[]>(runtime, 'navigation');
+		const orderedKeys = collectNavigationKeys(navigation, pages);
 
-		function collectPageKeys(items: DocNavigationItem[]): void {
-			for (const item of items) {
-				if (item.path && pages[item.path]) {
-					orderedKeys.push(item.path);
-				}
-
-				if (item.children) {
-					collectPageKeys(item.children);
-				}
-			}
-		}
-
-		collectPageKeys(navigation);
-		const index = orderedKeys.indexOf(key);
-		const toSurrounding = (pageKey?: string): DocSurrounding | undefined =>
-			pageKey ? { key: pageKey, title: pages[pageKey].title } : undefined;
-
-		return {
-			...page,
-			surroundings: {
-				prev: toSurrounding(orderedKeys[index - 1]),
-				next: toSurrounding(orderedKeys[index + 1]),
-			},
-		};
+		return { ...page, surroundings: createSurroundings(orderedKeys, key, pages) };
 	}
 
-	function queryNavigation(): Promise<DocNavigationItem[]> {
-		return queryDocsData('navigation') as Promise<DocNavigationItem[]>;
+	async function queryNavigation(): Promise<DocNavigationItem[]> {
+		const navigation = await getIndex<DocNavigationItem[]>(runtime, 'navigation');
+
+		return [...navigation];
 	}
 
 	return { queryPages, queryPage, queryNavigation };
 }
 
-export async function createNoutious(
-	_config?: Partial<NoutiousConfig>
-): Promise<{ blog: BlogData; docs: DocsData }> {
-	const config = processConfig(_config);
+function createApi(config: NoutiousConfig, runtimes: Map<string, CollectionRuntime>): Noutious {
+	function query<T extends Entry = Entry>(
+		collection: string,
+		options: QueryOptions = {}
+	): Promise<Record<string, T>> {
+		try {
+			const runtime = getRuntime<T>(runtimes, collection);
+			const sorter = options.sort ? createFieldSorter<T>(options.sort) : undefined;
+			const filtered = filterAndSortEntries(
+				Object.entries(runtime.data.entries),
+				options.where ?? {},
+				sorter
+			);
+			const limited =
+				options.limit && options.limit > 0 ? filtered.slice(0, options.limit) : filtered;
 
-	if (config.persist) {
-		await persistData.write();
+			return Promise.resolve(
+				Object.fromEntries(limited.map(([key, entry]) => [key, { ...entry }]))
+			);
+		} catch (error) {
+			return Promise.reject(error);
+		}
 	}
 
-	return { blog: createBlogData(), docs: createDocsData() };
+	function queryEntry<T extends Entry = Entry>(collection: string, key: string): Promise<T> {
+		try {
+			const runtime = getRuntime<T>(runtimes, collection);
+			const entry = Object.prototype.hasOwnProperty.call(runtime.data.entries, key)
+				? runtime.data.entries[key]
+				: undefined;
+
+			if (!entry) {
+				return Promise.reject(new NotFoundError(collection, key, config.baseDir));
+			}
+
+			return Promise.resolve({ ...entry });
+		} catch (error) {
+			return Promise.reject(error);
+		}
+	}
+
+	function index<T = unknown>(collection: string, name: string): Promise<T> {
+		try {
+			return getIndex<T>(getRuntime(runtimes, collection), name);
+		} catch (error) {
+			return Promise.reject(error);
+		}
+	}
+
+	return {
+		blog: createBlogData(config, getRuntime<Post>(runtimes, 'blog')),
+		docs: createDocsData(config, getRuntime<Doc>(runtimes, 'docs')),
+		query,
+		queryEntry,
+		index,
+	};
+}
+
+export async function createNoutious(_config?: Partial<NoutiousConfig>): Promise<Noutious> {
+	const config = processConfig(_config);
+	const defs: CollectionDef<any>[] = [blog, docs, ...(config.collections ?? [])];
+
+	validateCollections(defs);
+
+	const persisted = config.persist ? await persistData.read(config) : undefined;
+	const resolved = await Promise.all(defs.map((def) => createRuntime(def, config, persisted)));
+	const runtimes = new Map<string, CollectionRuntime>();
+
+	for (const runtime of resolved) {
+		runtimes.set(runtime.def.name, runtime);
+	}
+
+	if (config.persist) {
+		const collections = Object.fromEntries(
+			resolved.map((runtime) => [runtime.def.name, runtime.data])
+		);
+
+		await persistData.write(config, collections);
+	}
+
+	return createApi(config, runtimes);
 }

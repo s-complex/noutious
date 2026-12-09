@@ -1,114 +1,156 @@
-import type { Post, Doc, DocNavigationItem } from '../types';
+import type {
+	CollectionDef,
+	DeriveContext,
+	Doc,
+	DocNavigationItem,
+	Entry,
+	MaterializedCollection,
+	NoutiousConfig,
+	SourceStamp,
+} from '../types';
 import type { DocsTreeNode } from './docsNavigation';
-import { readFile } from 'node:fs/promises';
-import { parse, relative } from 'pathe';
+import { readFile, stat } from 'node:fs/promises';
+import { parse, relative, resolve as resolvePath } from 'pathe';
 import { fmParser } from './fmParser';
-import { formatInTimeZone } from 'date-fns-tz';
 import { insertDoc, toNavigation, loadNodeConfigs } from './docsNavigation';
-import { processConfig } from './config';
-import { consola } from 'consola';
+import { scan } from './scan';
 
-export async function transformBlogPosts(
+function defaultDerive<T extends Entry>(
+	frontmatter: Record<string, any>,
+	context: DeriveContext
+): { fields: Omit<T, 'frontmatter'>; consumed: string[] } {
+	const { title } = frontmatter;
+
+	return {
+		fields: {
+			title: title || parse(context.filePath).name,
+			content: context.body,
+			excerpt: context.excerpt,
+			...(context.config.raw ? { raw: context.raw } : {}),
+		} as Omit<T, 'frontmatter'>,
+		consumed: ['title'],
+	};
+}
+
+export async function buildEntries<T extends Entry>(
 	fileList: string[],
-	timeZone: string
-): Promise<Record<string, Post>> {
-	const config = processConfig();
-	const posts: Record<string, Post> = {};
-
-	const results = await Promise.all(
-		fileList.map(async (path) => {
-			const raw = await readFile(path, 'utf-8');
-			const { attributes, excerpt, body } = fmParser(raw);
-			const { title, date, categories, tags, description, ...frontmatter } = attributes;
-
-			const post: Post = {
-				title,
-				date: formatInTimeZone(date, timeZone, "yyyy-MM-dd'T'HH:mm:ssXXX"),
-				categories,
-				tags,
-				excerpt: description || excerpt,
-				frontmatter,
-				content: body,
-				...(config.raw ? { raw } : {}),
-			};
-
-			return { key: parse(path).name, post };
-		})
-	);
-
-	for (const { key, post } of results) {
-		posts[key] = post;
-	}
-
-	return posts;
-}
-
-export async function transformBlogTaxonomies(
-	fileList: string[]
-): Promise<{ categories: string[]; tags: string[] }> {
-	const categories = new Set<string>();
-	const tags = new Set<string>();
-	const datas = await Promise.all(
-		fileList.map(async (path) => {
-			const raw = await readFile(path, 'utf-8');
-			const { attributes } = fmParser(raw);
-			return attributes as any;
-		})
-	);
-
-	for (const data of datas) {
-		const catList = [].concat(data.categories || []);
-		const tagList = [].concat(data.tags || []);
-
-		catList.forEach((c: string) => categories.add(c));
-		tagList.forEach((t: string) => tags.add(t));
-	}
-
-	return { categories: Array.from(categories), tags: Array.from(tags) };
-}
-
-export async function transformDocs(fileList: string[]): Promise<Record<string, Doc>> {
-	const config = processConfig();
-	const docs: Record<string, Doc> = {};
-
+	def: CollectionDef<T>,
+	config: NoutiousConfig
+): Promise<Record<string, T>> {
 	const results = await Promise.all(
 		fileList.map(async (filePath) => {
 			const raw = await readFile(filePath, 'utf-8');
-			const { attributes, body } = fmParser(raw);
+			const { attributes, excerpt, body } = fmParser(raw, config);
+			const key = def.key(filePath, config);
+			const context: DeriveContext = { config, raw, excerpt, body, key, filePath };
+			const derive = def.derive ?? defaultDerive;
+			const { fields, consumed } = derive(attributes, context);
+			const frontmatter = Object.fromEntries(
+				Object.entries(attributes).filter(([name]) => !consumed.includes(name))
+			);
+			const entry = Object.fromEntries(
+				Object.entries({ ...fields, frontmatter }).filter(
+					([, value]) => value !== undefined
+				)
+			) as T;
 
-			const { title, order: rawOrder, ...frontmatter } = attributes;
-
-			const path = relative(`${config.baseDir}/docs`, filePath)
-				.replace(/\\/g, '/')
-				.replace(/\.md$/, '');
-
-			const order = rawOrder === undefined ? undefined : Number(rawOrder);
-
-			if (order !== undefined && !Number.isFinite(order)) {
-				consola.error(new Error(`Invalid order in "${filePath}"`));
-			}
-
-			const doc: Doc = {
-				title: title || parse(filePath).name,
-				order,
-				frontmatter,
-				content: body,
-				...(config.raw ? { raw } : {}),
-			};
-
-			return { path, doc };
+			return { key, fields: entry };
 		})
 	);
 
-	for (const { path, doc } of results) {
-		docs[path] = doc;
+	const entries: Record<string, T> = Object.create(null);
+
+	for (const { key, fields } of results) {
+		if (Object.prototype.hasOwnProperty.call(entries, key)) {
+			throw new Error(`Duplicate key "${key}" in collection "${def.name}"`);
+		}
+
+		entries[key] = fields;
 	}
 
-	return docs;
+	return entries;
+}
+
+async function getSourceFiles<T extends Entry>(
+	def: CollectionDef<T>,
+	config: NoutiousConfig
+): Promise<string[]> {
+	const [entryFiles, extraFiles] = await Promise.all([
+		scan(def.patterns(config)),
+		def.extraSources ? scan(def.extraSources(config)) : Promise.resolve([]),
+	]);
+
+	return [...entryFiles, ...extraFiles];
+}
+
+export async function collectSources(paths: string[], baseDir: string): Promise<SourceStamp[]> {
+	const root = resolvePath(baseDir);
+	const uniquePaths = Array.from(new Set(paths)).sort();
+	const stamps = await Promise.all(
+		uniquePaths.map(async (path) => {
+			try {
+				const info = await stat(path);
+
+				return { path: relative(root, path), mtimeMs: info.mtimeMs, size: info.size };
+			} catch {
+				return undefined;
+			}
+		})
+	);
+
+	return stamps.filter((stamp): stamp is SourceStamp => stamp !== undefined);
+}
+
+export async function sourcesMatch<T extends Entry>(
+	def: CollectionDef<T>,
+	config: NoutiousConfig,
+	stored?: SourceStamp[]
+): Promise<boolean> {
+	if (!stored) {
+		return false;
+	}
+
+	const current = await collectSources(await getSourceFiles(def, config), config.baseDir);
+
+	if (current.length !== stored.length) {
+		return false;
+	}
+
+	return current.every((stamp, index) => {
+		const previous = stored[index];
+
+		return (
+			previous.path === stamp.path &&
+			previous.mtimeMs === stamp.mtimeMs &&
+			previous.size === stamp.size
+		);
+	});
+}
+
+export async function materializeCollection<T extends Entry>(
+	def: CollectionDef<T>,
+	config: NoutiousConfig
+): Promise<MaterializedCollection<T>> {
+	const entryFiles = await scan(def.patterns(config));
+	const extraFiles = def.extraSources ? await scan(def.extraSources(config)) : [];
+	const sources = await collectSources([...entryFiles, ...extraFiles], config.baseDir);
+	const entries = await buildEntries(entryFiles, def, config);
+	const indexes: Record<string, unknown> = {};
+
+	for (const [name, provider] of Object.entries(def.indexes ?? {})) {
+		if (def.lazyIndexes?.includes(name)) {
+			continue;
+		}
+
+		indexes[name] = await provider(entries, config);
+	}
+
+	return { entries, indexes, sources, version: def.version };
 }
 
 export async function transformDocsNavigation(
-	pages: Record<string, Doc>
+	pages: Record<string, Doc>,
+	baseDir: string
 ): Promise<DocNavigationItem[]> {
 	const root: DocsTreeNode = { name: '', children: new Map() };
 
@@ -116,7 +158,7 @@ export async function transformDocsNavigation(
 		insertDoc(root, key);
 	}
 
-	await loadNodeConfigs(root, `${processConfig().baseDir}/docs`);
+	await loadNodeConfigs(root, `${baseDir}/docs`);
 
 	return toNavigation(root, pages, true);
 }
