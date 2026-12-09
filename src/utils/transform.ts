@@ -10,9 +10,27 @@ import type {
 } from '../types';
 import type { DocsTreeNode } from './docsNavigation';
 import { readFile, stat } from 'node:fs/promises';
+import { parse, relative, resolve as resolvePath } from 'pathe';
 import { fmParser } from './fmParser';
 import { insertDoc, toNavigation, loadNodeConfigs } from './docsNavigation';
 import { scan } from './scan';
+
+function defaultDerive<T extends Entry>(
+	frontmatter: Record<string, any>,
+	context: DeriveContext
+): { fields: Omit<T, 'frontmatter'>; consumed: string[] } {
+	const { title } = frontmatter;
+
+	return {
+		fields: {
+			title: title || parse(context.filePath).name,
+			content: context.body,
+			excerpt: context.excerpt,
+			...(context.config.raw ? { raw: context.raw } : {}),
+		} as Omit<T, 'frontmatter'>,
+		consumed: ['title'],
+	};
+}
 
 export async function buildEntries<T extends Entry>(
 	fileList: string[],
@@ -25,23 +43,28 @@ export async function buildEntries<T extends Entry>(
 			const { attributes, excerpt, body } = fmParser(raw, config);
 			const key = def.key(filePath, config);
 			const context: DeriveContext = { config, raw, excerpt, body, key, filePath };
-
-			if (!def.derive) {
-				return { key, fields: attributes as T };
-			}
-
-			const { fields, consumed } = def.derive(attributes, context);
+			const derive = def.derive ?? defaultDerive;
+			const { fields, consumed } = derive(attributes, context);
 			const frontmatter = Object.fromEntries(
 				Object.entries(attributes).filter(([name]) => !consumed.includes(name))
 			);
+			const entry = Object.fromEntries(
+				Object.entries({ ...fields, frontmatter }).filter(
+					([, value]) => value !== undefined
+				)
+			) as T;
 
-			return { key, fields: { ...fields, frontmatter } as T };
+			return { key, fields: entry };
 		})
 	);
 
-	const entries: Record<string, T> = {};
+	const entries: Record<string, T> = Object.create(null);
 
 	for (const { key, fields } of results) {
+		if (Object.prototype.hasOwnProperty.call(entries, key)) {
+			throw new Error(`Duplicate key "${key}" in collection "${def.name}"`);
+		}
+
 		entries[key] = fields;
 	}
 
@@ -60,14 +83,15 @@ async function getSourceFiles<T extends Entry>(
 	return [...entryFiles, ...extraFiles];
 }
 
-export async function collectSources(paths: string[]): Promise<SourceStamp[]> {
+export async function collectSources(paths: string[], baseDir: string): Promise<SourceStamp[]> {
+	const root = resolvePath(baseDir);
 	const uniquePaths = Array.from(new Set(paths)).sort();
 	const stamps = await Promise.all(
 		uniquePaths.map(async (path) => {
 			try {
 				const info = await stat(path);
 
-				return { path, mtimeMs: info.mtimeMs, size: info.size };
+				return { path: relative(root, path), mtimeMs: info.mtimeMs, size: info.size };
 			} catch {
 				return undefined;
 			}
@@ -86,7 +110,7 @@ export async function sourcesMatch<T extends Entry>(
 		return false;
 	}
 
-	const current = await collectSources(await getSourceFiles(def, config));
+	const current = await collectSources(await getSourceFiles(def, config), config.baseDir);
 
 	if (current.length !== stored.length) {
 		return false;
@@ -109,16 +133,19 @@ export async function materializeCollection<T extends Entry>(
 ): Promise<MaterializedCollection<T>> {
 	const entryFiles = await scan(def.patterns(config));
 	const extraFiles = def.extraSources ? await scan(def.extraSources(config)) : [];
+	const sources = await collectSources([...entryFiles, ...extraFiles], config.baseDir);
 	const entries = await buildEntries(entryFiles, def, config);
 	const indexes: Record<string, unknown> = {};
 
 	for (const [name, provider] of Object.entries(def.indexes ?? {})) {
+		if (def.lazyIndexes?.includes(name)) {
+			continue;
+		}
+
 		indexes[name] = await provider(entries, config);
 	}
 
-	const sources = await collectSources([...entryFiles, ...extraFiles]);
-
-	return { entries, indexes, sources };
+	return { entries, indexes, sources, version: def.version };
 }
 
 export async function transformDocsNavigation(

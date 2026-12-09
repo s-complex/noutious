@@ -4,6 +4,39 @@ function getNestedValue(obj: any, path: string): any {
 
 export type EntryComparator<T> = (a: T, b: T) => number;
 
+export function createFieldSorter<T extends Record<string, any>>(
+	sort: Record<string, 1 | -1>
+): EntryComparator<T> {
+	const fields = Object.entries(sort);
+
+	return (a, b) => {
+		for (const [path, direction] of fields) {
+			const left = getNestedValue(a, path);
+			const right = getNestedValue(b, path);
+
+			if (left === right) {
+				continue;
+			}
+
+			if (left === undefined || left === null) {
+				return 1;
+			}
+
+			if (right === undefined || right === null) {
+				return -1;
+			}
+
+			const comparison = left < right ? -1 : left > right ? 1 : 0;
+
+			if (comparison !== 0) {
+				return direction === 1 ? comparison : -comparison;
+			}
+		}
+
+		return 0;
+	};
+}
+
 export function filterAndSortEntries<T extends Record<string, any>>(
 	entries: [string, T][],
 	includes: Record<string, any> = {},

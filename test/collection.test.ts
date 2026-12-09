@@ -1,0 +1,190 @@
+import { describe, expect, test } from 'vitest';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { parse } from 'pathe';
+import { createNoutious, defineCollection, NotFoundError } from '../src/index';
+import type { Entry, NoutiousConfig } from '../src/types';
+
+const baseConfig: Partial<NoutiousConfig> = {
+	baseDir: './test/fixture',
+	persist: false,
+	raw: false,
+	timeZone: 'Asia/Shanghai',
+};
+
+function makeNotes() {
+	return defineCollection<Entry>({
+		name: 'notes',
+		patterns: (config: NoutiousConfig) => [`${config.baseDir}/notes/**/*.md`],
+		key: (absPath: string) => parse(absPath).name,
+		indexes: {
+			byStatus: (entries) => {
+				const result: Record<string, string[]> = {};
+
+				for (const [key, entry] of Object.entries(entries)) {
+					const status = entry.frontmatter.status as string;
+
+					(result[status] ??= []).push(key);
+				}
+
+				return result;
+			},
+		},
+		lazyIndexes: ['byStatus'],
+	});
+}
+
+describe('custom collections', () => {
+	test('queries, sorts and limits entries', async () => {
+		const noutious = await createNoutious({ ...baseConfig, collections: [makeNotes()] });
+
+		const published = await noutious.query('notes', {
+			where: { 'frontmatter.status': 'published' },
+		});
+		expect(Object.keys(published).sort()).toEqual(['alpha', 'gamma']);
+
+		const tech = await noutious.query('notes', { where: { 'frontmatter.tags': 'tech' } });
+		expect(Object.keys(tech)).toEqual(['alpha']);
+
+		const sorted = await noutious.query('notes', { sort: { 'frontmatter.order': -1 } });
+		expect(Object.keys(sorted)).toEqual(['gamma', 'alpha', 'beta']);
+
+		const limited = await noutious.query('notes', { limit: 1 });
+		expect(Object.keys(limited)).toHaveLength(1);
+	});
+
+	test('returns one entry and falls back to the file name', async () => {
+		const noutious = await createNoutious({ ...baseConfig, collections: [makeNotes()] });
+
+		const entry = await noutious.queryEntry('notes', 'gamma');
+		expect(entry.title).toBe('gamma');
+		expect(entry.content).toContain('Gamma body');
+
+		await expect(noutious.queryEntry('notes', 'missing')).rejects.toThrow(NotFoundError);
+	});
+
+	test('builds lazy indexes once', async () => {
+		let builds = 0;
+		const notes = makeNotes();
+
+		notes.indexes!.byStatus = (entries) => {
+			builds += 1;
+			return Object.keys(entries);
+		};
+
+		const noutious = await createNoutious({ ...baseConfig, collections: [notes] });
+		expect(builds).toBe(0);
+
+		const first = await noutious.index<string[]>('notes', 'byStatus');
+		const second = await noutious.index<string[]>('notes', 'byStatus');
+
+		expect(second).toBe(first);
+		expect(builds).toBe(1);
+	});
+
+	test('rejects duplicate collection names', async () => {
+		await expect(
+			createNoutious({ ...baseConfig, collections: [makeNotes(), makeNotes()] })
+		).rejects.toThrow('Duplicate collection "notes"');
+
+		await expect(
+			createNoutious({ ...baseConfig, collections: [{ ...makeNotes(), name: 'blog' }] })
+		).rejects.toThrow('Duplicate collection "blog"');
+	});
+
+	test('validates lazy index names', () => {
+		expect(() =>
+			defineCollection<Entry>({
+				name: 'invalid',
+				patterns: () => [],
+				key: () => '',
+				lazyIndexes: ['missing'],
+			})
+		).toThrow('marks unknown index "missing" as lazy');
+	});
+
+	test('rejects unknown collections and indexes', async () => {
+		const noutious = await createNoutious({ ...baseConfig, collections: [makeNotes()] });
+
+		await expect(noutious.query('missing')).rejects.toThrow('Unknown collection "missing"');
+		await expect(noutious.index('notes', 'missing')).rejects.toThrow(
+			'Collection "notes" has no index "missing"'
+		);
+	});
+
+	test('does not resolve prototype members as entries or indexes', async () => {
+		const noutious = await createNoutious({ ...baseConfig, collections: [makeNotes()] });
+
+		await expect(noutious.queryEntry('notes', 'toString')).rejects.toThrow(NotFoundError);
+		await expect(noutious.docs.queryPage('toString')).rejects.toThrow(NotFoundError);
+		await expect(noutious.index('notes', 'constructor')).rejects.toThrow(
+			'Collection "notes" has no index "constructor"'
+		);
+	});
+
+	test('rejects duplicate entry keys', async () => {
+		const baseDir = await mkdtemp(join(tmpdir(), 'noutious-duplicate-'));
+
+		try {
+			await mkdir(join(baseDir, 'notes', 'a'), { recursive: true });
+			await mkdir(join(baseDir, 'notes', 'b'), { recursive: true });
+			await writeFile(join(baseDir, 'notes', 'a', 'same.md'), '---\ntitle: A\n---\n');
+			await writeFile(join(baseDir, 'notes', 'b', 'same.md'), '---\ntitle: B\n---\n');
+
+			const notes = defineCollection<Entry>({
+				name: 'notes',
+				patterns: (config: NoutiousConfig) => [`${config.baseDir}/notes/**/*.md`],
+				key: (absPath: string) => parse(absPath).name,
+			});
+
+			await expect(
+				createNoutious({
+					baseDir,
+					persist: false,
+					raw: false,
+					timeZone: 'Asia/Shanghai',
+					collections: [notes],
+				})
+			).rejects.toThrow('Duplicate key "same"');
+		} finally {
+			await rm(baseDir, { recursive: true, force: true });
+		}
+	});
+
+	test('persists custom collections', async () => {
+		const baseDir = await mkdtemp(join(tmpdir(), 'noutious-collection-'));
+
+		try {
+			await mkdir(join(baseDir, 'notes'), { recursive: true });
+			await writeFile(
+				join(baseDir, 'notes', 'alpha.md'),
+				'---\ntitle: Alpha\nstatus: published\n---\n\nAlpha body\n'
+			);
+
+			const notes = defineCollection<Entry>({
+				name: 'notes',
+				patterns: (config: NoutiousConfig) => [`${config.baseDir}/notes/**/*.md`],
+				key: (absPath: string) => parse(absPath).name,
+			});
+
+			await createNoutious({
+				baseDir,
+				persist: true,
+				raw: false,
+				timeZone: 'Asia/Shanghai',
+				collections: [notes],
+			});
+
+			const data = JSON.parse(await readFile(join(baseDir, 'data.json'), 'utf-8'));
+			expect(data.collections.notes.entries.alpha.title).toBe('Alpha');
+			expect(
+				data.collections.notes.sources.every(
+					(source: { path: string }) => !source.path.startsWith('/')
+				)
+			).toBe(true);
+		} finally {
+			await rm(baseDir, { recursive: true, force: true });
+		}
+	});
+});

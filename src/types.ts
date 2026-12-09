@@ -5,6 +5,13 @@ export interface NoutiousConfig {
 	excerpt: string;
 	timeZone: string;
 	raw: boolean;
+	collections?: CollectionDef<any>[];
+}
+
+export interface QueryOptions {
+	where?: Record<string, any>;
+	sort?: Record<string, 1 | -1>;
+	limit?: number;
 }
 
 export interface Post {
@@ -84,6 +91,7 @@ export type IndexProvider<T> = (entries: Record<string, T>, config: NoutiousConf
 
 export interface CollectionDef<T extends Entry = Entry> {
 	name: string;
+	version?: string;
 	patterns: (config: NoutiousConfig) => string[];
 	extraSources?: (config: NoutiousConfig) => string[];
 	key: (absPath: string, config: NoutiousConfig) => string;
@@ -92,7 +100,7 @@ export interface CollectionDef<T extends Entry = Entry> {
 		context: DeriveContext
 	) => { fields: Omit<T, 'frontmatter'>; consumed: string[] };
 	indexes?: Record<string, IndexProvider<T>>;
-	order?: (a: T, b: T) => number;
+	lazyIndexes?: string[];
 }
 
 export interface SourceStamp {
@@ -105,4 +113,5 @@ export interface MaterializedCollection<T = Entry> {
 	entries: Record<string, T>;
 	indexes: Record<string, unknown>;
 	sources?: SourceStamp[];
+	version?: string;
 }

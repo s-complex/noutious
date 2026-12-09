@@ -1,8 +1,53 @@
-import type { CollectionDef, Doc, NoutiousConfig, Post } from './types';
+import type { CollectionDef, Doc, Entry, NoutiousConfig, Post } from './types';
 import { parse, relative } from 'pathe';
 import { formatInTimeZone, toDate } from 'date-fns-tz';
 import { consola } from 'consola';
 import { transformDocsNavigation } from './utils/transform';
+
+export function validateCollection(def: CollectionDef<any>): void {
+	if (typeof def.name !== 'string' || def.name.length === 0) {
+		throw new Error('Collection definition requires a non-empty name');
+	}
+
+	if (typeof def.patterns !== 'function') {
+		throw new Error(`Collection "${def.name}" requires a patterns function`);
+	}
+
+	if (typeof def.key !== 'function') {
+		throw new Error(`Collection "${def.name}" requires a key function`);
+	}
+
+	for (const name of def.lazyIndexes ?? []) {
+		const provider =
+			def.indexes && Object.prototype.hasOwnProperty.call(def.indexes, name)
+				? def.indexes[name]
+				: undefined;
+
+		if (!provider) {
+			throw new Error(`Collection "${def.name}" marks unknown index "${name}" as lazy`);
+		}
+	}
+}
+
+export function validateCollections(defs: CollectionDef<any>[]): void {
+	const names = new Set<string>();
+
+	for (const def of defs) {
+		validateCollection(def);
+
+		if (names.has(def.name)) {
+			throw new Error(`Duplicate collection "${def.name}"`);
+		}
+
+		names.add(def.name);
+	}
+}
+
+export function defineCollection<T extends Entry>(def: CollectionDef<T>): CollectionDef<T> {
+	validateCollection(def);
+
+	return def;
+}
 
 function toIsoDate(value: unknown, timeZone: string): string | undefined {
 	if (value === undefined || value === null || value === '') {
@@ -32,7 +77,7 @@ function addTaxonomy(set: Set<string>, value?: string | string[]): void {
 	}
 }
 
-export const blog: CollectionDef<Post> = {
+export const blog: CollectionDef<Post> = defineCollection({
 	name: 'blog',
 	patterns: (config: NoutiousConfig) => {
 		const files = [`${config.baseDir}/blog/posts/**/*.md`];
@@ -73,9 +118,9 @@ export const blog: CollectionDef<Post> = {
 			return { categories: Array.from(categories), tags: Array.from(tags) };
 		},
 	},
-};
+});
 
-export const docs: CollectionDef<Doc> = {
+export const docs: CollectionDef<Doc> = defineCollection({
 	name: 'docs',
 	patterns: (config: NoutiousConfig) => [`${config.baseDir}/docs/**/*.md`],
 	extraSources: (config: NoutiousConfig) => [
@@ -104,4 +149,4 @@ export const docs: CollectionDef<Doc> = {
 		};
 	},
 	indexes: { navigation: (entries, config) => transformDocsNavigation(entries, config.baseDir) },
-};
+});

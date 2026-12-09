@@ -3,7 +3,7 @@ import pkg from '../package.json';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFile, rename, unlink, writeFile } from 'node:fs/promises';
 
-const DATA_SCHEMA_VERSION = 1;
+const DATA_SCHEMA_VERSION = 2;
 
 function getConfigHash(config: NoutiousConfig): string {
 	const relevant = {

@@ -4,7 +4,7 @@ A file-based content manage system, driven by Node.js. This project was inspired
 
 > [!IMPORTANT]
 >
-> This project may involve breaking changes, please think **carefully** before using it in production.
+> This project may involve breaking changes before `v1.0.0`, please think **carefully** before using it in production.
 
 ## Quick Start
 
@@ -12,92 +12,199 @@ A file-based content manage system, driven by Node.js. This project was inspired
 $ {npm / yarn / pnpm / bun} install noutious
 ```
 
-Then create an instance:
+Create an instance:
 
 ```typescript
 import { createNoutious } from 'noutious';
 
 const noutious = await createNoutious({
 	baseDir: './', // where noutious works
-	persist: false, // pre-process data at ${baseDir}/data.json and read data from this file
-	draft: false, // draft mode
-	excerpt: '<!-- more -->', // excerpt mark
-	timeZone: 'Asia/Shanghai', // your timezone
-	raw: false, // specify whether to return raw content
+	persist: false, // write a data.json cache in baseDir and reuse it between runs
+	draft: false, // include blog/drafts
+	excerpt: '<!-- more -->', // excerpt marker
+	timeZone: 'Asia/Shanghai', // timezone for blog dates
+	raw: false, // keep the original markdown in each entry
 });
 ```
 
-## Usage
+`createNoutious()` reads every collection once. Queries use that snapshot and do not touch the file system again.
 
-### Query all posts
+## Built-in collections
+
+### Blog
+
+Files are read from `blog/posts/**/*.md`, plus `blog/drafts/**/*.md` when `draft` is on. The entry key is the file name.
 
 ```typescript
 const posts = await noutious.blog.queryPosts({
-	// options
-	sort: { date: -1 }, // sort posts by date, value: 1 | -1
-	include: { categories: 'Noutious' }, // filter posts by specific front-matter value
-	limit: 5, // limit posts query amount
+	sort: { date: -1 }, // 1 ascending, -1 descending
+	includes: { categories: 'Noutious' }, // equality filter
+	limit: 5,
 });
-```
 
-Type:
-
-```ts
-interface Post {
-	title: string;
-	date: Date;
-	categories?: string | string[];
-	tags?: string[];
-	frontmatter: Record<string, any>;
-	excerpt?: string;
-	content: string;
-	raw?: string;
-	surroundings?: { prev?: Surroundings; next?: Surroundings };
-}
-```
-
-### Query all categories
-
-```typescript
+const post = await noutious.blog.queryPost('hello-world');
 const categories = await noutious.blog.queryCategories();
-```
-
-Type: `string | string[]`
-
-### Query all tags
-
-```typescript
 const tags = await noutious.blog.queryTags();
 ```
 
-Type: `string | string[]`
-
-### Query specific posts
-
-```typescript
-const post = await noutious.blog.queryPost(
-	// query by slug
-	'hello-world',
-	// sort posts by date, for query previous post and next post.
-	{ sort: { date: -1 } }
-);
-```
-
-Type:
-
 ```ts
 interface Post {
 	title: string;
-	date: Date;
+	date?: string; // ISO 8601, set from frontmatter date
 	categories?: string | string[];
-	tags?: string[];
+	tags?: string | string[];
 	frontmatter: Record<string, any>;
 	excerpt?: string;
 	content: string;
-	raw?: string;
-	surroundings?: { prev?: Surroundings; next?: Surroundings };
+	raw?: string; // only when raw: true
+	surroundings?: { prev?: Surrounding; next?: Surrounding };
 }
 ```
+
+### Docs
+
+Files are read from `docs/**/*.md`. The entry key is the path below `docs/` without `.md`, for example `guide/intro`. Navigation order comes from `navigation.yml` in each directory and the `order` field in frontmatter.
+
+```typescript
+const pages = await noutious.docs.queryPages();
+const page = await noutious.docs.queryPage('guide/intro');
+const navigation = await noutious.docs.queryNavigation();
+```
+
+```ts
+interface Doc {
+	title: string;
+	order?: number;
+	frontmatter: Record<string, any>;
+	content: string;
+	raw?: string;
+	surroundings?: { prev?: Surrounding; next?: Surrounding };
+}
+
+interface Surrounding {
+	key: string;
+	title: string;
+}
+```
+
+## Custom collections
+
+Use `defineCollection()` and pass it to `createNoutious({ collections })`:
+
+```typescript
+import { basename } from 'node:path';
+import { createNoutious, defineCollection } from 'noutious';
+
+const notes = defineCollection({
+	name: 'notes',
+	patterns: (config) => [`${config.baseDir}/notes/**/*.md`],
+	key: (absPath) => basename(absPath, '.md'),
+	derive: (frontmatter, ctx) => ({
+		fields: { title: frontmatter.title || basename(ctx.filePath, '.md'), content: ctx.body },
+		consumed: ['title'],
+	}),
+	indexes: {
+		byTag: (entries) => {
+			const result: Record<string, string[]> = {};
+
+			for (const [key, entry] of Object.entries(entries)) {
+				for (const tag of entry.frontmatter.tags || []) {
+					(result[tag] ??= []).push(key);
+				}
+			}
+
+			return result;
+		},
+	},
+	lazyIndexes: ['byTag'],
+});
+
+const noutious = await createNoutious({ baseDir: './', collections: [notes] });
+
+const published = await noutious.query('notes', {
+	where: { 'frontmatter.status': 'published' },
+	sort: { 'frontmatter.order': -1 },
+	limit: 10,
+});
+
+const note = await noutious.queryEntry('notes', 'hello');
+const byTag = await noutious.index('notes', 'byTag');
+```
+
+Collection names must be unique. Using `blog` or `docs` as a custom name is an error, and two source files that resolve to the same key abort the collection at startup.
+
+### Entry contract
+
+Every entry has the same base shape. When `derive` is omitted, the defaults below are filled from the file; when it is provided, it must return at least `title` and `content`.
+
+```ts
+interface Entry {
+	title: string; // falls back to the file name when using the default derive
+	content: string; // markdown body
+	frontmatter: Record<string, any>; // frontmatter keys not listed in `consumed`
+	excerpt?: string;
+	raw?: string; // only when raw: true
+}
+```
+
+`derive` returns `{ fields, consumed }`:
+
+- `fields` become the entry's top-level fields;
+- `consumed` lists the frontmatter keys moved into `fields`. Everything else stays in `frontmatter`.
+
+If `derive` is omitted, `title`, `content`, `excerpt` and `raw` are filled from the file, and only `title` is consumed.
+
+Entries and indexes must be JSON serializable; they are written to `data.json` when `persist: true`.
+
+### Query options
+
+```ts
+interface QueryOptions {
+	where?: Record<string, any>;
+	sort?: Record<string, 1 | -1>;
+	limit?: number;
+}
+```
+
+- `where` supports equality and, when the entry value is an array, membership. Keys use dot paths, e.g. `'frontmatter.status'`.
+- `sort` compares the given dot-path fields in order; values that are missing sort last. It compares the raw values, so parse or convert them in `derive` when you need a different order. The blog façade parses dates itself.
+- Frontmatter is parsed with js-yaml's `FAILSAFE_SCHEMA`, so numbers and dates arrive as strings. Convert them in `derive` when you need numeric ordering.
+- A list query with no matches returns `{}`.
+- `queryEntry()` throws the exported `NotFoundError` when the key does not exist.
+- Results are shallow copies: top-level fields are fresh, but nested objects such as `frontmatter` are shared with the instance snapshot. Treat them as read-only.
+
+### Indexes
+
+Indexes are pure functions of the collection entries:
+
+```ts
+indexes: {
+	byStatus: (entries, config) => { /* ... */ },
+}
+```
+
+They are built when the instance is created. Names listed in `lazyIndexes` are skipped and built on the first `index()` call, then cached for the rest of the instance's lifetime. Lazy indexes are not written to `data.json`.
+
+If an index reads extra files, list them in `extraSources` so the cache is invalidated when they change.
+
+## Persistence
+
+With `persist: true`, `data.json` is written to `baseDir` when the instance is created. It is a cache, not a source of truth:
+
+- the cache is reused only when `schemaVersion`, `configHash`, the collection `version`, and every source file's mtime and size still match;
+- `configHash` covers `draft`, `excerpt`, `raw` and `timeZone`;
+- bump the `version` field of a custom collection when you change its `derive` or `indexes`;
+- writes go through a unique temporary file and `rename`, so readers never see a partial file. There is no cross-process lock; when two writers race, the last one wins.
+
+Delete `data.json` or change the config to force a rebuild.
+
+## Breaking changes in 0.3
+
+- `data.json` uses a new shape (`schemaVersion: 2`) and old files are ignored.
+- `surroundings.prev` / `surroundings.next` use `key` instead of `slug`.
+- `Post.date` is optional when frontmatter has no date.
+- Missing blog posts and doc pages throw `NotFoundError`.
+- `createNoutious()` materializes all collections at startup, so content errors surface there.
 
 ## Local Development
 

@@ -86,7 +86,7 @@ describe('blog functions test', () => {
 
 		expect(data).toMatchObject({
 			generator: `${pkg.name} v${pkg.version}`,
-			schemaVersion: 1,
+			schemaVersion: 2,
 			collections: {
 				blog: {
 					entries: {
