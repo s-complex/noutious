@@ -1,50 +1,49 @@
-import {
-	transformBlogPosts,
-	transformBlogTaxonomies,
-	transformDocs,
-	transformDocsNavigation,
-} from './utils/transform';
-import type { Doc, DocNavigationItem, Post } from './types';
-import { scan } from './utils/scan';
+import type {
+	CollectionDef,
+	Doc,
+	DocNavigationItem,
+	Entry,
+	MaterializedCollection,
+	Post,
+} from './types';
+import { blog, docs } from './collections';
+import { materializeCollection } from './utils/transform';
 import { processConfig } from './utils/config';
 import { persistData } from './persist';
+
+export async function resolve<T extends Entry>(
+	def: CollectionDef<T>,
+	options: { cache?: boolean } = {}
+): Promise<MaterializedCollection<T>> {
+	if (options.cache !== false) {
+		const persisted = await persistData.read();
+		const cached = persisted ? def.fromCache?.(persisted) : undefined;
+
+		if (cached) {
+			return cached;
+		}
+	}
+
+	return materializeCollection(def, processConfig());
+}
 
 export async function queryBlogData(
 	queryType: 'posts' | 'categories' | 'tags'
 ): Promise<Record<string, Post> | string[]> {
-	const persist = await persistData.read();
-	const fileList = await scan('blog');
-	const config = processConfig();
-
-	const taxonomies = transformBlogTaxonomies(fileList);
+	const { entries, indexes } = await resolve(blog);
+	const taxonomies = indexes.taxonomies as { categories: string[]; tags: string[] };
 
 	switch (queryType) {
 		case 'posts': {
-			if (persist && persist.blog.posts && Object.keys(persist.blog.posts).length > 0) {
-				return persist.blog.posts;
-			}
-
-			return await transformBlogPosts(fileList, config.timeZone);
+			return entries;
 		}
 
 		case 'categories': {
-			if (
-				persist &&
-				Array.isArray(persist.blog.categories) &&
-				persist.blog.categories.length > 0
-			) {
-				return persist.blog.categories;
-			}
-
-			return (await taxonomies).categories;
+			return taxonomies.categories;
 		}
 
 		case 'tags': {
-			if (persist && Array.isArray(persist.blog.tags) && persist.blog.tags.length > 0) {
-				return persist.blog.tags;
-			}
-
-			return (await taxonomies).tags;
+			return taxonomies.tags;
 		}
 	}
 }
@@ -52,27 +51,15 @@ export async function queryBlogData(
 export async function queryDocsData(
 	queryType: 'pages' | 'navigation'
 ): Promise<Record<string, Doc> | DocNavigationItem[]> {
-	const persist = await persistData.read();
+	const { entries, indexes } = await resolve(docs);
 
 	switch (queryType) {
 		case 'pages': {
-			if (persist?.docs?.pages) {
-				return persist.docs.pages;
-			}
-
-			const fileList = await scan('docs');
-			return transformDocs(fileList);
+			return entries;
 		}
 
 		case 'navigation': {
-			if (persist?.docs?.navigation) {
-				return persist.docs.navigation;
-			}
-
-			const fileList = await scan('docs');
-			const pages = await transformDocs(fileList);
-
-			return transformDocsNavigation(pages);
+			return indexes.navigation as DocNavigationItem[];
 		}
 	}
 }

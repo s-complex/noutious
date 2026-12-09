@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { createNoutious } from '../src/index';
-import { scan } from '../src/utils/scan';
-import { transformDocs, transformDocsNavigation } from '../src/utils/transform';
+import { materializeCollection } from '../src/utils/transform';
 import { processConfig } from '../src/utils/config';
+import { docs } from '../src/collections';
 import type { NoutiousConfig } from '../src/types';
 
 const config: Partial<NoutiousConfig> = { baseDir: './test/fixture', persist: false, raw: false };
@@ -29,10 +29,9 @@ describe('docs functions test', () => {
 	});
 
 	test('generates navigation ordered within each directory', async () => {
-		processConfig(config);
-		const fileList = await scan('docs');
-		const pages = await transformDocs(fileList);
-		const navigation = await transformDocsNavigation(pages);
+		const resolved = processConfig(config);
+		const { indexes } = await materializeCollection(docs, resolved);
+		const navigation = indexes.navigation;
 
 		expect(navigation).toEqual([
 			{

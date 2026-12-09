@@ -2,6 +2,7 @@ import { describe, test, expect } from 'vitest';
 
 import { readFile } from 'node:fs/promises';
 import { createNoutious } from '../src/index';
+import { blog } from '../src/collections';
 import type { NoutiousConfig } from '../src/types';
 import pkg from '../package.json';
 
@@ -111,5 +112,31 @@ describe('blog functions test', () => {
 				tags: ['Hello'],
 			},
 		});
+	});
+
+	test('tolerates a missing or invalid date', () => {
+		const context = {
+			config: {
+				baseDir: './test/fixture',
+				persist: false,
+				draft: false,
+				excerpt: '<!-- more -->',
+				timeZone: 'Asia/Shanghai',
+				raw: false,
+			},
+			raw: '',
+			excerpt: '',
+			body: '',
+			key: 'no-date',
+			filePath: '/tmp/no-date.md',
+		};
+
+		const missing = blog.derive!({ title: 'No Date' }, context);
+		const invalid = blog.derive!({ title: 'Bad Date', date: 'TBD' }, context);
+		const untitled = blog.derive!({}, context);
+
+		expect(missing.fields.date).toBeUndefined();
+		expect(invalid.fields.date).toBeUndefined();
+		expect(untitled.fields.title).toBe('no-date');
 	});
 });
