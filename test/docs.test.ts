@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { createNoutious } from '../src/index';
+import { createNoutious, NotFoundError } from '../src/index';
 import { materializeCollection } from '../src/utils/transform';
 import { processConfig } from '../src/utils/config';
 import { docs } from '../src/collections';
@@ -59,9 +59,7 @@ describe('docs functions test', () => {
 	test('throws for a missing page', async () => {
 		const noutious = await createNoutious(config);
 
-		await expect(noutious.docs.queryPage('guide/missing')).rejects.toThrow(
-			'Doc page "guide/missing" not found'
-		);
+		await expect(noutious.docs.queryPage('guide/missing')).rejects.toThrow(NotFoundError);
 	});
 
 	test('queries pages and navigation within one instance', async () => {

@@ -9,7 +9,7 @@ function toIsoDate(value: unknown, timeZone: string): string | undefined {
 		return undefined;
 	}
 
-	const date = toDate(value as string);
+	const date = toDate(value as string, { timeZone });
 
 	if (Number.isNaN(date.getTime())) {
 		return undefined;
@@ -97,10 +97,11 @@ export const docs: CollectionDef<Doc> = {
 		relative(`${config.baseDir}/docs`, absPath).replace(/\\/g, '/').replace(/\.md$/, ''),
 	derive: (frontmatter, context) => {
 		const { title, order: rawOrder } = frontmatter;
-		const order = rawOrder === undefined ? undefined : Number(rawOrder);
+		let order = rawOrder === undefined ? undefined : Number(rawOrder);
 
 		if (order !== undefined && !Number.isFinite(order)) {
 			consola.error(new Error(`Invalid order in "${context.filePath}"`));
+			order = undefined;
 		}
 
 		return {
@@ -113,7 +114,7 @@ export const docs: CollectionDef<Doc> = {
 			consumed: ['title', 'order'],
 		};
 	},
-	indexes: { navigation: (entries) => transformDocsNavigation(entries) },
+	indexes: { navigation: (entries, config) => transformDocsNavigation(entries, config.baseDir) },
 	fromCache: (data: Data) => {
 		const pages = data.docs?.pages;
 		const navigation = data.docs?.navigation;

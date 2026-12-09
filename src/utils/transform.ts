@@ -11,7 +11,6 @@ import type { DocsTreeNode } from './docsNavigation';
 import { readFile } from 'node:fs/promises';
 import { fmParser } from './fmParser';
 import { insertDoc, toNavigation, loadNodeConfigs } from './docsNavigation';
-import { processConfig } from './config';
 import { scan } from './scan';
 
 export async function buildEntries<T extends Entry>(
@@ -22,7 +21,7 @@ export async function buildEntries<T extends Entry>(
 	const results = await Promise.all(
 		fileList.map(async (filePath) => {
 			const raw = await readFile(filePath, 'utf-8');
-			const { attributes, excerpt, body } = fmParser(raw);
+			const { attributes, excerpt, body } = fmParser(raw, config);
 			const key = def.key(filePath, config);
 			const context: DeriveContext = { config, raw, excerpt, body, key, filePath };
 
@@ -64,7 +63,8 @@ export async function materializeCollection<T extends Entry>(
 }
 
 export async function transformDocsNavigation(
-	pages: Record<string, Doc>
+	pages: Record<string, Doc>,
+	baseDir: string
 ): Promise<DocNavigationItem[]> {
 	const root: DocsTreeNode = { name: '', children: new Map() };
 
@@ -72,7 +72,7 @@ export async function transformDocsNavigation(
 		insertDoc(root, key);
 	}
 
-	await loadNodeConfigs(root, `${processConfig().baseDir}/docs`);
+	await loadNodeConfigs(root, `${baseDir}/docs`);
 
 	return toNavigation(root, pages, true);
 }

@@ -1,13 +1,11 @@
 import { materializeCollection } from './utils/transform';
-import { processConfig } from './utils/config';
 import { blog, docs } from './collections';
-import type { Data, DocNavigationItem } from './types';
+import type { Data, DocNavigationItem, NoutiousConfig } from './types';
 import pkg from '../package.json';
 import { readFile, writeFile } from 'node:fs/promises';
 
 export const persistData = {
-	async write(): Promise<void> {
-		const config = processConfig();
+	async write(config: NoutiousConfig): Promise<void> {
 		const [blogData, docsData] = await Promise.all([
 			materializeCollection(blog, config),
 			materializeCollection(docs, config),
@@ -30,8 +28,7 @@ export const persistData = {
 		await writeFile(`${config.baseDir}/data.json`, JSON.stringify(result, null, 2));
 	},
 
-	async read(): Promise<Data | undefined> {
-		const config = processConfig();
+	async read(config: NoutiousConfig): Promise<Data | undefined> {
 		const dataFilePath = `${config.baseDir}/data.json`;
 
 		if (!config.persist) {

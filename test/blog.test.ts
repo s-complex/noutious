@@ -1,7 +1,7 @@
 import { describe, test, expect } from 'vitest';
 
 import { readFile } from 'node:fs/promises';
-import { createNoutious } from '../src/index';
+import { createNoutious, NotFoundError } from '../src/index';
 import { blog } from '../src/collections';
 import type { NoutiousConfig } from '../src/types';
 import pkg from '../package.json';
@@ -73,7 +73,7 @@ describe('blog functions test', () => {
 				'---\n' +
 				'\n' +
 				'You can only see this post when draft mode is on.\n',
-			surroundings: { prev: { slug: 'hello-world', title: 'Hello World' }, next: undefined },
+			surroundings: { prev: { key: 'hello-world', title: 'Hello World' }, next: undefined },
 		});
 	});
 
@@ -138,5 +138,32 @@ describe('blog functions test', () => {
 		expect(missing.fields.date).toBeUndefined();
 		expect(invalid.fields.date).toBeUndefined();
 		expect(untitled.fields.title).toBe('no-date');
+	});
+
+	test('keeps config isolated between instances', async () => {
+		const first = await createNoutious({ ...noutiousConfig, baseDir: './test/fixture' });
+		const second = await createNoutious({
+			...noutiousConfig,
+			baseDir: './test/fixture-second',
+		});
+
+		const firstPosts = await first.blog.queryPosts();
+		const secondPosts = await second.blog.queryPosts();
+
+		expect(Object.keys(firstPosts)).toEqual(['hello-world']);
+		expect(Object.keys(secondPosts)).toEqual(['second']);
+	});
+
+	test('throws NotFoundError for a missing post', async () => {
+		const noutious = await createNoutious({ ...noutiousConfig });
+
+		await expect(noutious.blog.queryPost('missing')).rejects.toThrow(NotFoundError);
+	});
+
+	test('filters posts by includes', async () => {
+		const noutious = await createNoutious({ ...noutiousConfig });
+		const posts = await noutious.blog.queryPosts({ includes: { categories: 'Default' } });
+
+		expect(Object.keys(posts)).toEqual(['hello-world']);
 	});
 });

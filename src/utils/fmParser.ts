@@ -1,5 +1,5 @@
 import { load, FAILSAFE_SCHEMA } from 'js-yaml';
-import { processConfig } from './config';
+import type { NoutiousConfig } from '../types';
 
 interface FrontMatterResult<T = any> {
 	attributes: T;
@@ -9,11 +9,9 @@ interface FrontMatterResult<T = any> {
 
 const FRONTMATTER_RE = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/;
 
-export function fmParser<T = any>(content: string): FrontMatterResult<T> {
+export function fmParser<T = any>(content: string, config: NoutiousConfig): FrontMatterResult<T> {
 	let attributes = {} as T;
 	let body = content;
-
-	const config = processConfig();
 
 	const isMatch = content.match(FRONTMATTER_RE);
 

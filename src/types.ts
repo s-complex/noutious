@@ -16,13 +16,19 @@ export interface Post {
 	excerpt?: string;
 	content: string;
 	raw?: string;
-	surroundings?: { prev?: Surroundings; next?: Surroundings };
+	surroundings?: { prev?: Surrounding; next?: Surrounding };
 }
 
-export interface Surroundings {
-	slug: string;
+export interface Surrounding {
+	key: string;
 	title: string;
 }
+
+/** @deprecated Use `Surrounding`. */
+export type Surroundings = Surrounding;
+
+/** @deprecated Use `Surrounding`. */
+export type DocSurrounding = Surrounding;
 
 export interface PostsFilterOptions {
 	sort?: { date?: 1 | -1 };
@@ -36,12 +42,7 @@ export interface Doc {
 	frontmatter: Record<string, any>;
 	content: string;
 	raw?: string;
-	surroundings?: { prev?: DocSurrounding; next?: DocSurrounding };
-}
-
-export interface DocSurrounding {
-	key: string;
-	title: string;
+	surroundings?: { prev?: Surrounding; next?: Surrounding };
 }
 
 export interface DocsNavigationConfig {

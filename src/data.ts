@@ -4,19 +4,20 @@ import type {
 	DocNavigationItem,
 	Entry,
 	MaterializedCollection,
+	NoutiousConfig,
 	Post,
 } from './types';
 import { blog, docs } from './collections';
 import { materializeCollection } from './utils/transform';
-import { processConfig } from './utils/config';
 import { persistData } from './persist';
 
 export async function resolve<T extends Entry>(
 	def: CollectionDef<T>,
+	config: NoutiousConfig,
 	options: { cache?: boolean } = {}
 ): Promise<MaterializedCollection<T>> {
 	if (options.cache !== false) {
-		const persisted = await persistData.read();
+		const persisted = await persistData.read(config);
 		const cached = persisted ? def.fromCache?.(persisted) : undefined;
 
 		if (cached) {
@@ -24,13 +25,14 @@ export async function resolve<T extends Entry>(
 		}
 	}
 
-	return materializeCollection(def, processConfig());
+	return materializeCollection(def, config);
 }
 
 export async function queryBlogData(
+	config: NoutiousConfig,
 	queryType: 'posts' | 'categories' | 'tags'
 ): Promise<Record<string, Post> | string[]> {
-	const { entries, indexes } = await resolve(blog);
+	const { entries, indexes } = await resolve(blog, config);
 	const taxonomies = indexes.taxonomies as { categories: string[]; tags: string[] };
 
 	switch (queryType) {
@@ -49,9 +51,10 @@ export async function queryBlogData(
 }
 
 export async function queryDocsData(
+	config: NoutiousConfig,
 	queryType: 'pages' | 'navigation'
 ): Promise<Record<string, Doc> | DocNavigationItem[]> {
-	const { entries, indexes } = await resolve(docs);
+	const { entries, indexes } = await resolve(docs, config);
 
 	switch (queryType) {
 		case 'pages': {
