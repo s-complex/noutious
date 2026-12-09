@@ -16,7 +16,7 @@ export default defineConfig([
 	},
 	{
 		input: 'src/types.ts',
-		plugins: [dts({ emitDtsOnly: true })],
+		plugins: [dts({ dtsOnly: true })],
 		output: { entryFileNames: '[name].mjs' },
 	},
 ]);
