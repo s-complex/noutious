@@ -1,4 +1,4 @@
-import type { CollectionDef, Data, Doc, NoutiousConfig, Post } from './types';
+import type { CollectionDef, Doc, NoutiousConfig, Post } from './types';
 import { parse, relative } from 'pathe';
 import { formatInTimeZone, toDate } from 'date-fns-tz';
 import { consola } from 'consola';
@@ -73,26 +73,15 @@ export const blog: CollectionDef<Post> = {
 			return { categories: Array.from(categories), tags: Array.from(tags) };
 		},
 	},
-	fromCache: (data: Data) => {
-		const posts = data.blog?.posts;
-		const categories = data.blog?.categories;
-		const tags = data.blog?.tags;
-
-		if (!posts || Object.keys(posts).length === 0) {
-			return undefined;
-		}
-
-		if (!Array.isArray(categories) || !Array.isArray(tags)) {
-			return undefined;
-		}
-
-		return { entries: posts, indexes: { taxonomies: { categories, tags } } };
-	},
 };
 
 export const docs: CollectionDef<Doc> = {
 	name: 'docs',
 	patterns: (config: NoutiousConfig) => [`${config.baseDir}/docs/**/*.md`],
+	extraSources: (config: NoutiousConfig) => [
+		`${config.baseDir}/docs/navigation.yml`,
+		`${config.baseDir}/docs/**/navigation.yml`,
+	],
 	key: (absPath: string, config: NoutiousConfig) =>
 		relative(`${config.baseDir}/docs`, absPath).replace(/\\/g, '/').replace(/\.md$/, ''),
 	derive: (frontmatter, context) => {
@@ -115,14 +104,4 @@ export const docs: CollectionDef<Doc> = {
 		};
 	},
 	indexes: { navigation: (entries, config) => transformDocsNavigation(entries, config.baseDir) },
-	fromCache: (data: Data) => {
-		const pages = data.docs?.pages;
-		const navigation = data.docs?.navigation;
-
-		if (!pages || !Array.isArray(navigation)) {
-			return undefined;
-		}
-
-		return { entries: pages, indexes: { navigation } };
-	},
 };

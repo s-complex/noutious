@@ -11,7 +11,7 @@ export interface Post {
 	title: string;
 	date?: string;
 	categories?: string | string[];
-	tags?: string[];
+	tags?: string | string[];
 	frontmatter: Record<string, any>;
 	excerpt?: string;
 	content: string;
@@ -58,8 +58,9 @@ export interface DocNavigationItem {
 
 export interface Data {
 	generator: string;
-	blog: { posts: Record<string, Post>; categories: string[]; tags: string[] };
-	docs: { pages: Record<string, Doc>; navigation: DocNavigationItem[] };
+	schemaVersion: number;
+	configHash: string;
+	collections: Record<string, MaterializedCollection>;
 }
 
 export interface Entry {
@@ -84,6 +85,7 @@ export type IndexProvider<T> = (entries: Record<string, T>, config: NoutiousConf
 export interface CollectionDef<T extends Entry = Entry> {
 	name: string;
 	patterns: (config: NoutiousConfig) => string[];
+	extraSources?: (config: NoutiousConfig) => string[];
 	key: (absPath: string, config: NoutiousConfig) => string;
 	derive?: (
 		frontmatter: Record<string, any>,
@@ -91,10 +93,16 @@ export interface CollectionDef<T extends Entry = Entry> {
 	) => { fields: Omit<T, 'frontmatter'>; consumed: string[] };
 	indexes?: Record<string, IndexProvider<T>>;
 	order?: (a: T, b: T) => number;
-	fromCache?: (data: Data) => MaterializedCollection<T> | undefined;
+}
+
+export interface SourceStamp {
+	path: string;
+	mtimeMs: number;
+	size: number;
 }
 
 export interface MaterializedCollection<T = Entry> {
 	entries: Record<string, T>;
 	indexes: Record<string, unknown>;
+	sources?: SourceStamp[];
 }

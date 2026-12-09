@@ -73,4 +73,10 @@ describe('docs functions test', () => {
 		expect(secondPages).toEqual(firstPages);
 		expect(secondNavigation).toEqual(firstNavigation);
 	});
+
+	test('fails fast when navigation.yml is invalid', async () => {
+		await expect(
+			createNoutious({ baseDir: './test/fixture-invalid', persist: false, raw: false })
+		).rejects.toThrow('invalid order');
+	});
 });

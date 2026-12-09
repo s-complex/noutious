@@ -1,9 +1,17 @@
 import { persistData } from './persist';
-import type { Doc, DocNavigationItem, NoutiousConfig, Post, PostsFilterOptions } from './types';
+import type {
+	Doc,
+	DocNavigationItem,
+	MaterializedCollection,
+	NoutiousConfig,
+	Post,
+	PostsFilterOptions,
+} from './types';
+import { blog, docs } from './collections';
+import { resolve } from './data';
 import { processConfig } from './utils/config';
 import { filterAndSortEntries } from './utils/sort';
 import type { EntryComparator } from './utils/sort';
-import { queryBlogData, queryDocsData } from './data';
 import { NotFoundError } from './errors';
 import { collectNavigationKeys, createSurroundings } from './query';
 
@@ -43,9 +51,11 @@ function createDateSorter(direction: 1 | -1): EntryComparator<Post> {
 	};
 }
 
-function createBlogData(config: NoutiousConfig) {
-	async function queryPosts(options: PostsFilterOptions = {}) {
-		const posts = (await queryBlogData(config, 'posts')) as Record<string, Post>;
+function createBlogData(config: NoutiousConfig, data: MaterializedCollection<Post>) {
+	const posts = data.entries;
+	const taxonomies = data.indexes.taxonomies as { categories: string[]; tags: string[] };
+
+	function queryPosts(options: PostsFilterOptions = {}): Promise<Record<string, Post>> {
 		const { sort, includes = {} } = options;
 
 		const sorter = sort?.date ? createDateSorter(sort.date) : undefined;
@@ -54,19 +64,20 @@ function createBlogData(config: NoutiousConfig) {
 		const limited =
 			options.limit && options.limit > 0 ? sorted.slice(0, options.limit) : sorted;
 
-		return Object.fromEntries(limited);
+		return Promise.resolve(
+			Object.fromEntries(limited.map(([key, post]) => [key, { ...post }]))
+		);
 	}
 
-	async function queryCategories(): Promise<string[]> {
-		return (await queryBlogData(config, 'categories')) as string[];
+	function queryCategories(): Promise<string[]> {
+		return Promise.resolve([...taxonomies.categories]);
 	}
 
-	async function queryTags(): Promise<string[]> {
-		return (await queryBlogData(config, 'tags')) as string[];
+	function queryTags(): Promise<string[]> {
+		return Promise.resolve([...taxonomies.tags]);
 	}
 
-	async function queryPost(key: string, options: PostsFilterOptions = {}): Promise<Post> {
-		const posts = (await queryBlogData(config, 'posts')) as Record<string, Post>;
+	function queryPost(key: string, options: PostsFilterOptions = {}): Promise<Post> {
 		const direction = options.sort?.date ?? -1;
 		const entries = filterAndSortEntries(
 			Object.entries(posts),
@@ -76,43 +87,47 @@ function createBlogData(config: NoutiousConfig) {
 		const index = entries.findIndex(([entryKey]) => entryKey === key);
 
 		if (index === -1) {
-			throw new NotFoundError('blog', key, config.baseDir);
+			return Promise.reject(new NotFoundError('blog', key, config.baseDir));
 		}
 
 		const orderedKeys = entries.map(([entryKey]) => entryKey);
 
-		return {
+		return Promise.resolve({
 			...entries[index][1],
 			surroundings: createSurroundings(orderedKeys, key, posts, {
 				reverse: direction === -1,
 			}),
-		};
+		});
 	}
 
 	return { queryPosts, queryCategories, queryTags, queryPost };
 }
 
-function createDocsData(config: NoutiousConfig) {
+function createDocsData(config: NoutiousConfig, data: MaterializedCollection<Doc>) {
+	const pages = data.entries;
+	const navigation = data.indexes.navigation as DocNavigationItem[];
+
 	function queryPages(): Promise<Record<string, Doc>> {
-		return queryDocsData(config, 'pages') as Promise<Record<string, Doc>>;
+		return Promise.resolve({ ...pages });
 	}
 
-	async function queryPage(key: string): Promise<Doc> {
-		const pages = await queryPages();
+	function queryPage(key: string): Promise<Doc> {
 		const page = pages[key];
 
 		if (!page) {
-			throw new NotFoundError('docs', key, config.baseDir);
+			return Promise.reject(new NotFoundError('docs', key, config.baseDir));
 		}
 
-		const navigation = await queryNavigation();
 		const orderedKeys = collectNavigationKeys(navigation, pages);
 
-		return { ...page, surroundings: createSurroundings(orderedKeys, key, pages) };
+		return Promise.resolve({
+			...page,
+			surroundings: createSurroundings(orderedKeys, key, pages),
+		});
 	}
 
 	function queryNavigation(): Promise<DocNavigationItem[]> {
-		return queryDocsData(config, 'navigation') as Promise<DocNavigationItem[]>;
+		return Promise.resolve([...navigation]);
 	}
 
 	return { queryPages, queryPage, queryNavigation };
@@ -122,10 +137,11 @@ export async function createNoutious(
 	_config?: Partial<NoutiousConfig>
 ): Promise<{ blog: BlogData; docs: DocsData }> {
 	const config = processConfig(_config);
+	const [blogData, docsData] = await Promise.all([resolve(blog, config), resolve(docs, config)]);
 
 	if (config.persist) {
-		await persistData.write(config);
+		await persistData.write(config, { blog: blogData, docs: docsData });
 	}
 
-	return { blog: createBlogData(config), docs: createDocsData(config) };
+	return { blog: createBlogData(config, blogData), docs: createDocsData(config, docsData) };
 }

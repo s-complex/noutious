@@ -20,7 +20,14 @@ export function fmParser<T = any>(content: string, config: NoutiousConfig): Fron
 		body = content.slice(isMatch[0].length);
 	}
 
-	const [excerpt, rest] = body.split(config.excerpt);
+	const markerIndex = body.indexOf(config.excerpt);
 
-	return { attributes, excerpt: excerpt.trim(), body: rest ? excerpt + rest : body };
+	if (markerIndex === -1) {
+		return { attributes, excerpt: body.trim(), body };
+	}
+
+	const excerpt = body.slice(0, markerIndex);
+	const rest = body.slice(markerIndex + config.excerpt.length);
+
+	return { attributes, excerpt: excerpt.trim(), body: excerpt + rest };
 }
