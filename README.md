@@ -194,7 +194,8 @@ With `persist: true`, `data.json` is written to `baseDir` when the instance is c
 - the cache is reused only when `schemaVersion`, `configHash`, the collection `version`, and every source file's mtime and size still match;
 - `configHash` covers `draft`, `excerpt`, `raw` and `timeZone`;
 - bump the `version` field of a custom collection when you change its `derive` or `indexes`;
-- writes go through a unique temporary file and `rename`, so readers never see a partial file. There is no cross-process lock; when two writers race, the last one wins.
+- writes go through a unique temporary file and `rename`, so readers never see a partial file. There is no cross-process lock; when two writers race, the last one wins. Transient filesystem errors during `rename` are retried with a limited backoff;
+- if writing the cache fails, Noutious emits a warning and continues using the in-memory collections.
 
 Delete `data.json` or change the config to force a rebuild.
 
