@@ -1,5 +1,5 @@
 import type { CollectionDef, Doc, Entry, NoutiousConfig, Post } from './types';
-import { parse, relative } from 'pathe';
+import { basename, dirname, parse, relative } from 'pathe';
 import { formatInTimeZone, toDate } from 'date-fns-tz';
 import { consola } from 'consola';
 import { transformDocsNavigation } from './utils/transform';
@@ -120,6 +120,12 @@ export const blog: CollectionDef<Post> = defineCollection({
 	},
 });
 
+function getDocsTitleFallback(filePath: string): string {
+	const { name } = parse(filePath);
+
+	return name === 'index' ? basename(dirname(filePath)) : name;
+}
+
 export const docs: CollectionDef<Doc> = defineCollection({
 	name: 'docs',
 	patterns: (config: NoutiousConfig) => [`${config.baseDir}/docs/**/*.md`],
@@ -131,7 +137,10 @@ export const docs: CollectionDef<Doc> = defineCollection({
 		relative(`${config.baseDir}/docs`, absPath).replace(/\\/g, '/').replace(/\.md$/, ''),
 	derive: (frontmatter, context) => {
 		const { title, order: rawOrder } = frontmatter;
-		let order = rawOrder === undefined ? undefined : Number(rawOrder);
+		let order =
+			rawOrder === undefined || rawOrder === null || rawOrder === ''
+				? undefined
+				: Number(rawOrder);
 
 		if (order !== undefined && !Number.isFinite(order)) {
 			consola.error(new Error(`Invalid order in "${context.filePath}"`));
@@ -140,7 +149,7 @@ export const docs: CollectionDef<Doc> = defineCollection({
 
 		return {
 			fields: {
-				title: title || parse(context.filePath).name,
+				title: title || getDocsTitleFallback(context.filePath),
 				order,
 				content: context.body,
 				...(context.config.raw ? { raw: context.raw } : {}),

@@ -74,7 +74,11 @@ async function readNavigationConfig(directory: string): Promise<DocsNavigationCo
 
 		const config = value as Record<string, unknown>;
 
-		const order = config.order === undefined ? undefined : Number(config.order);
+		const rawOrder = config.order;
+		const order =
+			rawOrder === undefined || rawOrder === null || rawOrder === ''
+				? undefined
+				: Number(rawOrder);
 
 		if (order !== undefined && !Number.isFinite(order)) {
 			throw new Error(`${join(directory, 'navigation.yml')} has an invalid order`);
