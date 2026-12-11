@@ -2,6 +2,7 @@ import type { CollectionDef, Doc, Entry, NoutiousConfig, Post } from './types';
 import { parse, relative } from 'pathe';
 import { formatInTimeZone, toDate } from 'date-fns-tz';
 import { consola } from 'consola';
+import { formatDocDirectoryTitle, normalizeDocOrder } from './utils/docsNavigation';
 import { transformDocsNavigation } from './utils/transform';
 
 export function validateCollection(def: CollectionDef<any>): void {
@@ -122,6 +123,7 @@ export const blog: CollectionDef<Post> = defineCollection({
 
 export const docs: CollectionDef<Doc> = defineCollection({
 	name: 'docs',
+	version: '1',
 	patterns: (config: NoutiousConfig) => [`${config.baseDir}/docs/**/*.md`],
 	extraSources: (config: NoutiousConfig) => [
 		`${config.baseDir}/docs/navigation.yml`,
@@ -131,16 +133,19 @@ export const docs: CollectionDef<Doc> = defineCollection({
 		relative(`${config.baseDir}/docs`, absPath).replace(/\\/g, '/').replace(/\.md$/, ''),
 	derive: (frontmatter, context) => {
 		const { title, order: rawOrder } = frontmatter;
-		let order = rawOrder === undefined ? undefined : Number(rawOrder);
+		let order = normalizeDocOrder(rawOrder);
 
 		if (order !== undefined && !Number.isFinite(order)) {
 			consola.error(new Error(`Invalid order in "${context.filePath}"`));
 			order = undefined;
 		}
 
+		const { name, dir } = parse(context.filePath);
+		const fallbackTitle = name === 'index' ? formatDocDirectoryTitle(parse(dir).name) : name;
+
 		return {
 			fields: {
-				title: title || parse(context.filePath).name,
+				title: title || fallbackTitle,
 				order,
 				content: context.body,
 				...(context.config.raw ? { raw: context.raw } : {}),

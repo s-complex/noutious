@@ -48,6 +48,19 @@ function compareNodes(left: DocsTreeNode, right: DocsTreeNode, pages: Record<str
 	return left.name.localeCompare(right.name);
 }
 
+export function normalizeDocOrder(value: unknown): number | undefined {
+	return value == null || (typeof value === 'string' && value.trim() === '')
+		? undefined
+		: Number(value);
+}
+
+export function formatDocDirectoryTitle(name: string): string {
+	return name
+		.split('-')
+		.map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+		.join(' ');
+}
+
 function getNodeTitle(node: DocsTreeNode, pages: Record<string, Doc>): string {
 	if (node.title) {
 		return node.title;
@@ -57,10 +70,7 @@ function getNodeTitle(node: DocsTreeNode, pages: Record<string, Doc>): string {
 		return pages[node.pageKey].title;
 	}
 
-	return node.name
-		.split('-')
-		.map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-		.join(' ');
+	return formatDocDirectoryTitle(node.name);
 }
 
 async function readNavigationConfig(directory: string): Promise<DocsNavigationConfig> {
@@ -74,7 +84,7 @@ async function readNavigationConfig(directory: string): Promise<DocsNavigationCo
 
 		const config = value as Record<string, unknown>;
 
-		const order = config.order === undefined ? undefined : Number(config.order);
+		const order = normalizeDocOrder(config.order);
 
 		if (order !== undefined && !Number.isFinite(order)) {
 			throw new Error(`${join(directory, 'navigation.yml')} has an invalid order`);
