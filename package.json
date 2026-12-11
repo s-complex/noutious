@@ -30,7 +30,8 @@
 		"lint:check": "oxlint && oxfmt --check",
 		"lint:fix": "oxlint --fix && oxfmt",
 		"test": "vitest run",
-		"release": "pnpm lint:check && pnpm test && rolldown -c && npm publish"
+		"release": "pnpm lint:check && pnpm test && rolldown -c && npm publish",
+		"prepare": "husky"
 	},
 	"dependencies": {
 		"consola": "^3.4.2",
@@ -41,6 +42,9 @@
 	},
 	"devDependencies": {
 		"@types/node": "^26.6.11",
+		"changelogen": "^0.6.2",
+		"husky": "^9.1.7",
+		"lint-staged": "^17.7.0",
 		"oxfmt": "^0.82.0",
 		"oxlint": "^1.97.0",
 		"rolldown": "1.4.0",
@@ -49,5 +53,14 @@
 		"vite": "^8.4.2",
 		"vitest": "^5.1.2"
 	},
-	"packageManager": "pnpm@10.34.5+sha512.a4ee05f2f73658255bd6a89859c065a45c28a57daefae2c893a168ee2b73168c37b91e83e57ea67654ad03f03031746430e8bce38e362e042605fb8abc80192e"
+	"lint-staged": {
+		"*.{js,jsx,ts,tsx,mjs,cjs,mts,cts}": [
+			"oxfmt",
+			"oxlint"
+		],
+		"*.{json,jsonc,yml,yaml,md,mdx}": [
+			"oxfmt"
+		]
+	},
+	"packageManager": "pnpm@12.28.0"
 }
