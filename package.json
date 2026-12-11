@@ -1,6 +1,6 @@
 {
 	"name": "noutious",
-	"version": "0.3.0",
+	"version": "0.3.1",
 	"description": "A file-based content manage system, driven by Node.js.",
 	"keywords": [
 		"cms"
