@@ -14,15 +14,10 @@ export interface QueryOptions {
 	limit?: number;
 }
 
-export interface Post {
-	title: string;
+export interface Post extends Entry {
 	date?: string;
 	categories?: string | string[];
 	tags?: string | string[];
-	frontmatter: Record<string, any>;
-	excerpt?: string;
-	content: string;
-	raw?: string;
 	surroundings?: { prev?: Surrounding; next?: Surrounding };
 }
 
@@ -43,12 +38,8 @@ export interface PostsFilterOptions {
 	limit?: number;
 }
 
-export interface Doc {
-	title: string;
+export interface Doc extends Entry {
 	order?: number;
-	frontmatter: Record<string, any>;
-	content: string;
-	raw?: string;
 	surroundings?: { prev?: Surrounding; next?: Surrounding };
 }
 
