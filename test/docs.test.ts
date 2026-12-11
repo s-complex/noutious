@@ -3,7 +3,7 @@ import { createNoutious, NotFoundError } from '../src/index';
 import { materializeCollection } from '../src/utils/transform';
 import { processConfig } from '../src/utils/config';
 import { docs } from '../src/collections';
-import type { NoutiousConfig } from '../src/types';
+import type { DocNavigationItem, NoutiousConfig } from '../src/types';
 
 const config: Partial<NoutiousConfig> = { baseDir: './test/fixture', persist: false, raw: false };
 
@@ -78,5 +78,45 @@ describe('docs functions test', () => {
 		await expect(
 			createNoutious({ baseDir: './test/fixture-invalid', persist: false, raw: false })
 		).rejects.toThrow('invalid order');
+	});
+
+	test('uses directory names for index page navigation titles', async () => {
+		const config: Partial<NoutiousConfig> = {
+			baseDir: './test/fixture-index',
+			persist: false,
+			raw: false,
+		};
+
+		const resolved = processConfig(config);
+		const { indexes } = await materializeCollection(docs, resolved);
+		const navigation = indexes.navigation as DocNavigationItem[];
+
+		expect(navigation).toEqual([{ title: 'Guide', path: 'guide/index' }]);
+	});
+
+	test('treats empty order as unset and preserves zero', async () => {
+		const config: Partial<NoutiousConfig> = {
+			baseDir: './test/fixture-order',
+			persist: false,
+			raw: false,
+		};
+
+		const resolved = processConfig(config);
+		const { entries, indexes } = await materializeCollection(docs, resolved);
+
+		expect(entries['guide/empty-order'].order).toBeUndefined();
+		expect(entries['guide/zero-order'].order).toBe(0);
+
+		const navigation = indexes.navigation as DocNavigationItem[];
+
+		expect(navigation).toEqual([
+			{
+				title: 'Guide',
+				children: [
+					{ title: 'Zero Order', path: 'guide/zero-order' },
+					{ title: 'Empty Order', path: 'guide/empty-order' },
+				],
+			},
+		]);
 	});
 });
