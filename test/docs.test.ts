@@ -80,7 +80,7 @@ describe('docs functions test', () => {
 		).rejects.toThrow('invalid order');
 	});
 
-	test('uses directory names for index page navigation titles', async () => {
+	test('uses frontmatter titles for index page navigation titles', async () => {
 		const config: Partial<NoutiousConfig> = {
 			baseDir: './test/fixture-index',
 			persist: false,
@@ -91,7 +91,7 @@ describe('docs functions test', () => {
 		const { indexes } = await materializeCollection(docs, resolved);
 		const navigation = indexes.navigation as DocNavigationItem[];
 
-		expect(navigation).toEqual([{ title: 'Guide', path: 'guide/index' }]);
+		expect(navigation).toEqual([{ title: 'Guide Landing Page', path: 'guide/index' }]);
 	});
 
 	test('treats empty order as unset and preserves zero', async () => {
@@ -118,5 +118,19 @@ describe('docs functions test', () => {
 				],
 			},
 		]);
+	});
+
+	test('uses Home as the navigation title for root index page without title', async () => {
+		const config: Partial<NoutiousConfig> = {
+			baseDir: './test/fixture-root-index',
+			persist: false,
+			raw: false,
+		};
+
+		const resolved = processConfig(config);
+		const { indexes } = await materializeCollection(docs, resolved);
+		const navigation = indexes.navigation as DocNavigationItem[];
+
+		expect(navigation).toEqual([{ title: 'Home', path: 'index' }]);
 	});
 });
