@@ -49,24 +49,24 @@ function compareNodes(left: DocsTreeNode, right: DocsTreeNode, pages: Record<str
 }
 
 function getNodeTitle(node: DocsTreeNode, pages: Record<string, Doc>): string {
-    if (node.title) {
-        return node.title;
-    }
+	if (node.title) {
+		return node.title;
+	}
 
-    if (node.pageKey) {
-        const pageTitle = pages[node.pageKey].title;
+	if (node.pageKey) {
+		const pageTitle = pages[node.pageKey].title;
 
-        if (pageTitle !== 'index') {
-            return pageTitle;
-        }
-    }
+		if (pageTitle !== 'index') {
+			return pageTitle;
+		}
+	}
 
-    return (
-        node.name
-            .split('-')
-            .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-            .join(' ') || 'Home'
-    );
+	return (
+		node.name
+			.split('-')
+			.map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+			.join(' ') || 'Home'
+	);
 }
 
 async function readNavigationConfig(directory: string): Promise<DocsNavigationConfig> {
