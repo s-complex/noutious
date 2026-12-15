@@ -131,7 +131,10 @@ export const docs: CollectionDef<Doc> = defineCollection({
 		relative(`${config.baseDir}/docs`, absPath).replace(/\\/g, '/').replace(/\.md$/, ''),
 	derive: (frontmatter, context) => {
 		const { title, order: rawOrder } = frontmatter;
-		let order = rawOrder === undefined ? undefined : Number(rawOrder);
+		let order =
+			rawOrder == null || (typeof rawOrder === 'string' && rawOrder.trim() === '')
+				? undefined
+				: Number(rawOrder);
 
 		if (order !== undefined && !Number.isFinite(order)) {
 			consola.error(new Error(`Invalid order in "${context.filePath}"`));

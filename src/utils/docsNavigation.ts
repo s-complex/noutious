@@ -54,13 +54,19 @@ function getNodeTitle(node: DocsTreeNode, pages: Record<string, Doc>): string {
 	}
 
 	if (node.pageKey) {
-		return pages[node.pageKey].title;
+		const pageTitle = pages[node.pageKey].title;
+
+		if (pageTitle !== 'index') {
+			return pageTitle;
+		}
 	}
 
-	return node.name
-		.split('-')
-		.map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-		.join(' ');
+	return (
+		node.name
+			.split('-')
+			.map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+			.join(' ') || 'Home'
+	);
 }
 
 async function readNavigationConfig(directory: string): Promise<DocsNavigationConfig> {
@@ -74,7 +80,10 @@ async function readNavigationConfig(directory: string): Promise<DocsNavigationCo
 
 		const config = value as Record<string, unknown>;
 
-		const order = config.order === undefined ? undefined : Number(config.order);
+		const order =
+			config.order == null || (typeof config.order === 'string' && config.order.trim() === '')
+				? undefined
+				: Number(config.order);
 
 		if (order !== undefined && !Number.isFinite(order)) {
 			throw new Error(`${join(directory, 'navigation.yml')} has an invalid order`);
