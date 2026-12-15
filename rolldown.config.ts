@@ -5,7 +5,6 @@ export default defineConfig([
 	{
 		input: 'src/index.ts',
 		external: ['consola', 'date-fns-tz', 'js-yaml', 'pathe', 'tinyglobby'],
-		plugins: [dts()],
 		output: {
 			entryFileNames: '[name].mjs',
 			chunkFileNames: '[name]-[hash].mjs',
@@ -15,7 +14,7 @@ export default defineConfig([
 		platform: 'node',
 	},
 	{
-		input: 'src/types.ts',
+		input: ['src/index.ts', 'src/types.ts'],
 		plugins: [dts({ dtsOnly: true })],
 		output: { entryFileNames: '[name].mjs' },
 	},

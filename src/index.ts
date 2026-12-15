@@ -4,6 +4,7 @@ import type {
 	Doc,
 	DocNavigationItem,
 	Entry,
+	Noutious,
 	NoutiousConfig,
 	Post,
 	PostsFilterOptions,
@@ -20,31 +21,6 @@ import { collectNavigationKeys, createSurroundings } from './query';
 
 export { NotFoundError } from './errors';
 export { defineCollection } from './collections';
-export type { CollectionDef, DeriveContext, Entry, IndexProvider, QueryOptions } from './types';
-
-interface BlogData {
-	queryPosts: (options?: PostsFilterOptions) => Promise<Record<string, Post>>;
-	queryCategories: () => Promise<string[]>;
-	queryTags: () => Promise<string[]>;
-	queryPost: (key: string, options?: PostsFilterOptions) => Promise<Post>;
-}
-
-interface DocsData {
-	queryPages: () => Promise<Record<string, Doc>>;
-	queryPage: (key: string) => Promise<Doc>;
-	queryNavigation: () => Promise<DocNavigationItem[]>;
-}
-
-export interface Noutious {
-	blog: BlogData;
-	docs: DocsData;
-	query: <T extends Entry = Entry>(
-		collection: string,
-		options?: QueryOptions
-	) => Promise<Record<string, T>>;
-	queryEntry: <T extends Entry = Entry>(collection: string, key: string) => Promise<T>;
-	index: <T = unknown>(collection: string, name: string) => Promise<T>;
-}
 
 function createDateSorter(direction: 1 | -1): EntryComparator<Post> {
 	return (a, b) => {

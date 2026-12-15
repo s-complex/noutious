@@ -1,3 +1,26 @@
+// Base types
+
+export interface Entry {
+	title: string;
+	content: string;
+	frontmatter: Record<string, any>;
+	excerpt?: string;
+	raw?: string;
+}
+
+export interface Surrounding {
+	key: string;
+	title: string;
+}
+
+/** @deprecated Use `Surrounding`. */
+export type Surroundings = Surrounding;
+
+/** @deprecated Use `Surrounding`. */
+export type DocSurrounding = Surrounding;
+
+// Configuration
+
 export interface NoutiousConfig {
 	baseDir: string;
 	persist: boolean;
@@ -14,60 +37,7 @@ export interface QueryOptions {
 	limit?: number;
 }
 
-export interface Post extends Entry {
-	date?: string;
-	categories?: string | string[];
-	tags?: string | string[];
-	surroundings?: { prev?: Surrounding; next?: Surrounding };
-}
-
-export interface Surrounding {
-	key: string;
-	title: string;
-}
-
-/** @deprecated Use `Surrounding`. */
-export type Surroundings = Surrounding;
-
-/** @deprecated Use `Surrounding`. */
-export type DocSurrounding = Surrounding;
-
-export interface PostsFilterOptions {
-	sort?: { date?: 1 | -1 };
-	includes?: Record<string, any>;
-	limit?: number;
-}
-
-export interface Doc extends Entry {
-	order?: number;
-	surroundings?: { prev?: Surrounding; next?: Surrounding };
-}
-
-export interface DocsNavigationConfig {
-	title?: string;
-	order?: number;
-}
-
-export interface DocNavigationItem {
-	title: string;
-	path?: string;
-	children?: DocNavigationItem[];
-}
-
-export interface Data {
-	generator: string;
-	schemaVersion: number;
-	configHash: string;
-	collections: Record<string, MaterializedCollection>;
-}
-
-export interface Entry {
-	title: string;
-	content: string;
-	frontmatter: Record<string, any>;
-	excerpt?: string;
-	raw?: string;
-}
+// Collections
 
 export interface DeriveContext {
 	config: NoutiousConfig;
@@ -94,6 +64,41 @@ export interface CollectionDef<T extends Entry = Entry> {
 	lazyIndexes?: string[];
 }
 
+// Content types
+
+export interface Post extends Entry {
+	date?: string;
+	categories?: string | string[];
+	tags?: string | string[];
+	surroundings?: { prev?: Surrounding; next?: Surrounding };
+}
+
+export interface PostsFilterOptions {
+	sort?: { date?: 1 | -1 };
+	includes?: Record<string, any>;
+	limit?: number;
+}
+
+export interface Doc extends Entry {
+	order?: number;
+	surroundings?: { prev?: Surrounding; next?: Surrounding };
+}
+
+// Navigation
+
+export interface DocsNavigationConfig {
+	title?: string;
+	order?: number;
+}
+
+export interface DocNavigationItem {
+	title: string;
+	path?: string;
+	children?: DocNavigationItem[];
+}
+
+// Index and cache types
+
 export interface SourceStamp {
 	path: string;
 	mtimeMs: number;
@@ -105,4 +110,37 @@ export interface MaterializedCollection<T = Entry> {
 	indexes: Record<string, unknown>;
 	sources?: SourceStamp[];
 	version?: string;
+}
+
+export interface Data {
+	generator: string;
+	schemaVersion: number;
+	configHash: string;
+	collections: Record<string, MaterializedCollection>;
+}
+
+// Noutious instance
+
+interface BlogData {
+	queryPosts: (options?: PostsFilterOptions) => Promise<Record<string, Post>>;
+	queryCategories: () => Promise<string[]>;
+	queryTags: () => Promise<string[]>;
+	queryPost: (key: string, options?: PostsFilterOptions) => Promise<Post>;
+}
+
+interface DocsData {
+	queryPages: () => Promise<Record<string, Doc>>;
+	queryPage: (key: string) => Promise<Doc>;
+	queryNavigation: () => Promise<DocNavigationItem[]>;
+}
+
+export interface Noutious {
+	blog: BlogData;
+	docs: DocsData;
+	query: <T extends Entry = Entry>(
+		collection: string,
+		options?: QueryOptions
+	) => Promise<Record<string, T>>;
+	queryEntry: <T extends Entry = Entry>(collection: string, key: string) => Promise<T>;
+	index: <T = unknown>(collection: string, name: string) => Promise<T>;
 }
