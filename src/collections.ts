@@ -77,7 +77,7 @@ function addTaxonomy(set: Set<string>, value?: string | string[]): void {
 	}
 }
 
-export const blog: CollectionDef<Post> = defineCollection({
+export const blog: CollectionDef<Post> = defineCollection<Post>({
 	name: 'blog',
 	patterns: (config: NoutiousConfig) => {
 		const files = [`${config.baseDir}/blog/posts/**/*.md`];
@@ -106,7 +106,7 @@ export const blog: CollectionDef<Post> = defineCollection({
 		};
 	},
 	indexes: {
-		taxonomies: (entries) => {
+		taxonomies: (entries): { categories: string[]; tags: string[] } => {
 			const categories = new Set<string>();
 			const tags = new Set<string>();
 
@@ -120,7 +120,7 @@ export const blog: CollectionDef<Post> = defineCollection({
 	},
 });
 
-export const docs: CollectionDef<Doc> = defineCollection({
+export const docs: CollectionDef<Doc> = defineCollection<Doc>({
 	name: 'docs',
 	patterns: (config: NoutiousConfig) => [`${config.baseDir}/docs/**/*.md`],
 	extraSources: (config: NoutiousConfig) => [

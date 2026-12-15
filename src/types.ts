@@ -48,7 +48,10 @@ export interface DeriveContext {
 	filePath: string;
 }
 
-export type IndexProvider<T> = (entries: Record<string, T>, config: NoutiousConfig) => unknown;
+export type IndexProvider<T extends Entry, TResult = unknown> = (
+	entries: Record<string, T>,
+	config: NoutiousConfig
+) => TResult | Promise<TResult>;
 
 export interface CollectionDef<T extends Entry = Entry> {
 	name: string;
@@ -60,7 +63,7 @@ export interface CollectionDef<T extends Entry = Entry> {
 		frontmatter: Record<string, any>,
 		context: DeriveContext
 	) => { fields: Omit<T, 'frontmatter'>; consumed: string[] };
-	indexes?: Record<string, IndexProvider<T>>;
+	indexes?: Record<string, IndexProvider<T, any>>;
 	lazyIndexes?: string[];
 }
 
@@ -142,5 +145,5 @@ export interface Noutious {
 		options?: QueryOptions
 	) => Promise<Record<string, T>>;
 	queryEntry: <T extends Entry = Entry>(collection: string, key: string) => Promise<T>;
-	index: <T = unknown>(collection: string, name: string) => Promise<T>;
+	index: (collection: string, name: string) => Promise<unknown>;
 }
