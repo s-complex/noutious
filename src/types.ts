@@ -1,3 +1,26 @@
+// Base types
+
+export interface Entry {
+	title: string;
+	content: string;
+	frontmatter: Record<string, any>;
+	excerpt?: string;
+	raw?: string;
+}
+
+export interface Surrounding {
+	key: string;
+	title: string;
+}
+
+/** @deprecated Use `Surrounding`. */
+export type Surroundings = Surrounding;
+
+/** @deprecated Use `Surrounding`. */
+export type DocSurrounding = Surrounding;
+
+// Configuration
+
 export interface NoutiousConfig {
 	baseDir: string;
 	persist: boolean;
@@ -14,23 +37,44 @@ export interface QueryOptions {
 	limit?: number;
 }
 
+// Collections
+
+export interface DeriveContext {
+	config: NoutiousConfig;
+	raw: string;
+	excerpt: string;
+	body: string;
+	key: string;
+	filePath: string;
+}
+
+export type IndexProvider<T extends Entry, TResult = unknown> = (
+	entries: Record<string, T>,
+	config: NoutiousConfig
+) => TResult | Promise<TResult>;
+
+export interface CollectionDef<T extends Entry = Entry> {
+	name: string;
+	version?: string;
+	patterns: (config: NoutiousConfig) => string[];
+	extraSources?: (config: NoutiousConfig) => string[];
+	key: (absPath: string, config: NoutiousConfig) => string;
+	derive?: (
+		frontmatter: Record<string, any>,
+		context: DeriveContext
+	) => { fields: Omit<T, 'frontmatter'>; consumed: string[] };
+	indexes?: Record<string, IndexProvider<T, unknown>>;
+	lazyIndexes?: string[];
+}
+
+// Content types
+
 export interface Post extends Entry {
 	date?: string;
 	categories?: string | string[];
 	tags?: string | string[];
 	surroundings?: { prev?: Surrounding; next?: Surrounding };
 }
-
-export interface Surrounding {
-	key: string;
-	title: string;
-}
-
-/** @deprecated Use `Surrounding`. */
-export type Surroundings = Surrounding;
-
-/** @deprecated Use `Surrounding`. */
-export type DocSurrounding = Surrounding;
 
 export interface PostsFilterOptions {
 	sort?: { date?: 1 | -1 };
@@ -43,6 +87,8 @@ export interface Doc extends Entry {
 	surroundings?: { prev?: Surrounding; next?: Surrounding };
 }
 
+// Navigation
+
 export interface DocsNavigationConfig {
 	title?: string;
 	order?: number;
@@ -54,45 +100,7 @@ export interface DocNavigationItem {
 	children?: DocNavigationItem[];
 }
 
-export interface Data {
-	generator: string;
-	schemaVersion: number;
-	configHash: string;
-	collections: Record<string, MaterializedCollection>;
-}
-
-export interface Entry {
-	title: string;
-	content: string;
-	frontmatter: Record<string, any>;
-	excerpt?: string;
-	raw?: string;
-}
-
-export interface DeriveContext {
-	config: NoutiousConfig;
-	raw: string;
-	excerpt: string;
-	body: string;
-	key: string;
-	filePath: string;
-}
-
-export type IndexProvider<T> = (entries: Record<string, T>, config: NoutiousConfig) => unknown;
-
-export interface CollectionDef<T extends Entry = Entry> {
-	name: string;
-	version?: string;
-	patterns: (config: NoutiousConfig) => string[];
-	extraSources?: (config: NoutiousConfig) => string[];
-	key: (absPath: string, config: NoutiousConfig) => string;
-	derive?: (
-		frontmatter: Record<string, any>,
-		context: DeriveContext
-	) => { fields: Omit<T, 'frontmatter'>; consumed: string[] };
-	indexes?: Record<string, IndexProvider<T>>;
-	lazyIndexes?: string[];
-}
+// Index and cache types
 
 export interface SourceStamp {
 	path: string;
@@ -105,4 +113,37 @@ export interface MaterializedCollection<T = Entry> {
 	indexes: Record<string, unknown>;
 	sources?: SourceStamp[];
 	version?: string;
+}
+
+export interface Data {
+	generator: string;
+	schemaVersion: number;
+	configHash: string;
+	collections: Record<string, MaterializedCollection>;
+}
+
+// Noutious instance
+
+interface BlogData {
+	queryPosts: (options?: PostsFilterOptions) => Promise<Record<string, Post>>;
+	queryCategories: () => Promise<string[]>;
+	queryTags: () => Promise<string[]>;
+	queryPost: (key: string, options?: PostsFilterOptions) => Promise<Post>;
+}
+
+interface DocsData {
+	queryPages: () => Promise<Record<string, Doc>>;
+	queryPage: (key: string) => Promise<Doc>;
+	queryNavigation: () => Promise<DocNavigationItem[]>;
+}
+
+export interface Noutious {
+	blog: BlogData;
+	docs: DocsData;
+	query: <T extends Entry = Entry>(
+		collection: string,
+		options?: QueryOptions
+	) => Promise<Record<string, T>>;
+	queryEntry: <T extends Entry = Entry>(collection: string, key: string) => Promise<T>;
+	index: (collection: string, name: string) => Promise<unknown>;
 }

@@ -29,6 +29,20 @@ const noutious = await createNoutious({
 
 `createNoutious()` reads every collection once. Queries use that snapshot and do not touch the file system again.
 
+## TypeScript
+
+Noutious provides a dedicated `noutious/types` entry point for importing public TypeScript types.
+
+Runtime APIs should be imported from `noutious`, while type definitions should be imported from `noutious/types`.
+
+```ts
+import { createNoutious } from 'noutious';
+
+import type { NoutiousConfig, Post, Doc, Entry, Surrounding } from 'noutious/types';
+```
+
+The `noutious/types` entry point provides access to Noutious's public type definitions without importing runtime APIs.
+
 ## Built-in collections
 
 ### Blog

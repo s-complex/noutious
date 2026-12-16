@@ -22,8 +22,14 @@
 	"main": "./dist/index.mjs",
 	"types": "./dist/index.d.mts",
 	"exports": {
-		".": "./dist/index.mjs",
-		"./types": "./dist/types.d.mts"
+		".": {
+			"types": "./dist/index.d.mts",
+			"import": "./dist/index.mjs"
+		},
+		"./types": {
+			"types": "./dist/types.d.mts",
+			"import": "./dist/types.d.mts"
+		}
 	},
 	"scripts": {
 		"build": "rolldown -c",

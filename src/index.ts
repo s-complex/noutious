@@ -4,6 +4,7 @@ import type {
 	Doc,
 	DocNavigationItem,
 	Entry,
+	Noutious,
 	NoutiousConfig,
 	Post,
 	PostsFilterOptions,
@@ -20,30 +21,52 @@ import { collectNavigationKeys, createSurroundings } from './query';
 
 export { NotFoundError } from './errors';
 export { defineCollection } from './collections';
-export type { CollectionDef, DeriveContext, Entry, IndexProvider, QueryOptions } from './types';
 
-interface BlogData {
-	queryPosts: (options?: PostsFilterOptions) => Promise<Record<string, Post>>;
-	queryCategories: () => Promise<string[]>;
-	queryTags: () => Promise<string[]>;
-	queryPost: (key: string, options?: PostsFilterOptions) => Promise<Post>;
+interface Taxonomies {
+	categories: string[];
+	tags: string[];
 }
 
-interface DocsData {
-	queryPages: () => Promise<Record<string, Doc>>;
-	queryPage: (key: string) => Promise<Doc>;
-	queryNavigation: () => Promise<DocNavigationItem[]>;
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-export interface Noutious {
-	blog: BlogData;
-	docs: DocsData;
-	query: <T extends Entry = Entry>(
-		collection: string,
-		options?: QueryOptions
-	) => Promise<Record<string, T>>;
-	queryEntry: <T extends Entry = Entry>(collection: string, key: string) => Promise<T>;
-	index: <T = unknown>(collection: string, name: string) => Promise<T>;
+function isStringArray(value: unknown): value is string[] {
+	return Array.isArray(value) && value.every((item) => typeof item === 'string');
+}
+
+function parseTaxonomies(value: unknown): Taxonomies {
+	if (!isRecord(value) || !isStringArray(value.categories) || !isStringArray(value.tags)) {
+		throw new Error('Invalid "taxonomies" index data');
+	}
+
+	return { categories: value.categories, tags: value.tags };
+}
+
+function isDocNavigationItem(value: unknown): value is DocNavigationItem {
+	if (!isRecord(value) || typeof value.title !== 'string') {
+		return false;
+	}
+
+	if (value.path !== undefined && typeof value.path !== 'string') {
+		return false;
+	}
+
+	if (value.children !== undefined) {
+		if (!Array.isArray(value.children) || !value.children.every(isDocNavigationItem)) {
+			return false;
+		}
+	}
+
+	return true;
+}
+
+function parseDocsNavigation(value: unknown): DocNavigationItem[] {
+	if (!Array.isArray(value) || !value.every(isDocNavigationItem)) {
+		throw new Error('Invalid "navigation" index data');
+	}
+
+	return value;
 }
 
 function createDateSorter(direction: 1 | -1): EntryComparator<Post> {
@@ -86,19 +109,13 @@ function createBlogData(config: NoutiousConfig, runtime: CollectionRuntime<Post>
 	}
 
 	async function queryCategories(): Promise<string[]> {
-		const taxonomies = await getIndex<{ categories: string[]; tags: string[] }>(
-			runtime,
-			'taxonomies'
-		);
+		const taxonomies = parseTaxonomies(await getIndex(runtime, 'taxonomies'));
 
 		return [...taxonomies.categories];
 	}
 
 	async function queryTags(): Promise<string[]> {
-		const taxonomies = await getIndex<{ categories: string[]; tags: string[] }>(
-			runtime,
-			'taxonomies'
-		);
+		const taxonomies = parseTaxonomies(await getIndex(runtime, 'taxonomies'));
 
 		return [...taxonomies.tags];
 	}
@@ -143,14 +160,14 @@ function createDocsData(config: NoutiousConfig, runtime: CollectionRuntime<Doc>)
 			throw new NotFoundError('docs', key, config.baseDir);
 		}
 
-		const navigation = await getIndex<DocNavigationItem[]>(runtime, 'navigation');
+		const navigation = parseDocsNavigation(await getIndex(runtime, 'navigation'));
 		const orderedKeys = collectNavigationKeys(navigation, pages);
 
 		return { ...page, surroundings: createSurroundings(orderedKeys, key, pages) };
 	}
 
 	async function queryNavigation(): Promise<DocNavigationItem[]> {
-		const navigation = await getIndex<DocNavigationItem[]>(runtime, 'navigation');
+		const navigation = parseDocsNavigation(await getIndex(runtime, 'navigation'));
 
 		return [...navigation];
 	}
@@ -199,9 +216,9 @@ function createApi(config: NoutiousConfig, runtimes: Map<string, CollectionRunti
 		}
 	}
 
-	function index<T = unknown>(collection: string, name: string): Promise<T> {
+	function index(collection: string, name: string): Promise<unknown> {
 		try {
-			return getIndex<T>(getRuntime(runtimes, collection), name);
+			return getIndex(getRuntime(runtimes, collection), name);
 		} catch (error) {
 			return Promise.reject(error);
 		}

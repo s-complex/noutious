@@ -29,15 +29,15 @@ export function getRuntime<T extends Entry>(
 	return runtime as CollectionRuntime<T>;
 }
 
-export function getIndex<T>(runtime: CollectionRuntime, name: string): Promise<T> {
+export async function getIndex(runtime: CollectionRuntime, name: string): Promise<unknown> {
 	if (Object.prototype.hasOwnProperty.call(runtime.data.indexes, name)) {
-		return Promise.resolve(runtime.data.indexes[name] as T);
+		return runtime.data.indexes[name];
 	}
 
 	const pending = runtime.pending.get(name);
 
 	if (pending) {
-		return pending as Promise<T>;
+		return pending;
 	}
 
 	const provider =
@@ -46,7 +46,7 @@ export function getIndex<T>(runtime: CollectionRuntime, name: string): Promise<T
 			: undefined;
 
 	if (!provider) {
-		return Promise.reject(new Error(`Collection "${runtime.def.name}" has no index "${name}"`));
+		throw new Error(`Collection "${runtime.def.name}" has no index "${name}"`);
 	}
 
 	const promise = (async () => {
@@ -59,5 +59,9 @@ export function getIndex<T>(runtime: CollectionRuntime, name: string): Promise<T
 
 	runtime.pending.set(name, promise);
 
-	return promise.finally(() => runtime.pending.delete(name)) as Promise<T>;
+	try {
+		return await promise;
+	} finally {
+		runtime.pending.delete(name);
+	}
 }
