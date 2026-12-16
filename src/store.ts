@@ -6,6 +6,7 @@ export interface CollectionRuntime<T extends Entry = Entry> {
 	data: MaterializedCollection<T>;
 	config: NoutiousConfig;
 	pending: Map<string, Promise<unknown>>;
+	cacheHit: boolean;
 }
 
 export async function createRuntime<T extends Entry>(
@@ -13,7 +14,9 @@ export async function createRuntime<T extends Entry>(
 	config: NoutiousConfig,
 	persisted: Data | undefined
 ): Promise<CollectionRuntime<T>> {
-	return { def, data: await resolve(def, config, persisted), config, pending: new Map() };
+	const resolved = await resolve(def, config, persisted);
+
+	return { def, data: resolved.data, config, pending: new Map(), cacheHit: resolved.cacheHit };
 }
 
 export function getRuntime<T extends Entry>(

@@ -247,7 +247,12 @@ export async function createNoutious(_config?: Partial<NoutiousConfig>): Promise
 		runtimes.set(runtime.def.name, runtime);
 	}
 
-	if (config.persist) {
+	const hasSameCollections =
+		persisted !== undefined &&
+		Object.keys(persisted.collections).length === defs.length &&
+		defs.every((def) => Object.hasOwn(persisted.collections, def.name));
+
+	if (config.persist && (!hasSameCollections || !resolved.every((runtime) => runtime.cacheHit))) {
 		const collections = Object.fromEntries(
 			resolved.map((runtime) => [runtime.def.name, runtime.data])
 		);
