@@ -63,7 +63,7 @@ export interface CollectionDef<T extends Entry = Entry> {
 		frontmatter: Record<string, any>,
 		context: DeriveContext
 	) => { fields: Omit<T, 'frontmatter'>; consumed: string[] };
-	indexes?: Record<string, IndexProvider<T, any>>;
+	indexes?: Record<string, IndexProvider<T, unknown>>;
 	lazyIndexes?: string[];
 }
 
