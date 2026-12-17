@@ -18,6 +18,7 @@ import { createFieldSorter, filterAndSortEntries } from './utils/sort';
 import type { EntryComparator } from './utils/sort';
 import { NotFoundError } from './errors';
 import { collectNavigationKeys, createSurroundings } from './query';
+import { resolve } from './data';
 
 export { NotFoundError } from './errors';
 export { defineCollection } from './collections';
@@ -240,21 +241,20 @@ export async function createNoutious(_config?: Partial<NoutiousConfig>): Promise
 	validateCollections(defs);
 
 	const persisted = config.persist ? await persistData.read(config) : undefined;
-	const resolved = await Promise.all(defs.map((def) => createRuntime(def, config, persisted)));
+
+	const resolved = await Promise.all(defs.map((def) => resolve(def, config, persisted)));
+
 	const runtimes = new Map<string, CollectionRuntime>();
 
-	for (const runtime of resolved) {
-		runtimes.set(runtime.def.name, runtime);
-	}
+	defs.forEach((def, index) => {
+		const result = resolved[index];
 
-	const hasSameCollections =
-		persisted !== undefined &&
-		Object.keys(persisted.collections).length === defs.length &&
-		defs.every((def) => Object.hasOwn(persisted.collections, def.name));
+		runtimes.set(def.name, createRuntime(def, config, result.data));
+	});
 
-	if (config.persist && (!hasSameCollections || !resolved.every((runtime) => runtime.cacheHit))) {
+	if (config.persist && !resolved.every((result) => result.cacheHit)) {
 		const collections = Object.fromEntries(
-			resolved.map((runtime) => [runtime.def.name, runtime.data])
+			resolved.map((result, index) => [defs[index].name, result.data])
 		);
 
 		await persistData.write(config, collections);

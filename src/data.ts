@@ -7,53 +7,9 @@ import type {
 	SourceStamp,
 } from './types';
 import { materializeCollection, sourcesMatch } from './utils/transform';
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function isStringArray(value: unknown): value is string[] {
-	return Array.isArray(value) && value.every((item) => typeof item === 'string');
-}
-
-function isDocNavigationItem(value: unknown): boolean {
-	if (!isRecord(value) || typeof value.title !== 'string') {
-		return false;
-	}
-
-	if (value.path !== undefined && typeof value.path !== 'string') {
-		return false;
-	}
-
-	if (
-		value.children !== undefined &&
-		(!Array.isArray(value.children) || !value.children.every(isDocNavigationItem))
-	) {
-		return false;
-	}
-
-	return true;
-}
-
-function isBuiltInIndexes(value: Record<string, unknown>, name: string): boolean {
-	switch (name) {
-		case 'blog': {
-			const taxonomies = value.taxonomies;
-
-			return (
-				isRecord(taxonomies) &&
-				isStringArray(taxonomies.categories) &&
-				isStringArray(taxonomies.tags)
-			);
-		}
-
-		case 'docs':
-			return Array.isArray(value.navigation) && value.navigation.every(isDocNavigationItem);
-
-		default:
-			return true;
-	}
-}
+import { isRecord } from './utils/validation';
+import { isDeepStrictEqual } from 'node:util';
+import { consola } from 'consola';
 
 function isSourceStamp(value: unknown): value is SourceStamp {
 	return (
@@ -77,35 +33,90 @@ function isEntry(value: unknown): value is Entry {
 	);
 }
 
-function isMaterializedCollection<T extends Entry>(
+type CollectionValidation<T extends Entry> =
+	| { status: 'valid'; data: MaterializedCollection<T> }
+	| { status: 'invalid' | 'stale' };
+
+function validateMaterializedCollection<T extends Entry>(
 	value: unknown,
 	def: CollectionDef<T>
-): value is MaterializedCollection<T> {
+): CollectionValidation<T> {
+	if (!isRecord(value)) {
+		return { status: 'invalid' };
+	}
+
+	// Collection version changes are expected cache invalidations.
+	if (value.version !== def.version) {
+		return { status: 'stale' };
+	}
+
 	if (
-		!isRecord(value) ||
 		!isRecord(value.entries) ||
 		!isRecord(value.indexes) ||
 		!Array.isArray(value.sources) ||
-		!value.sources.every(isSourceStamp) ||
-		value.version !== def.version
+		!value.sources.every(isSourceStamp)
 	) {
-		return false;
+		return { status: 'invalid' };
 	}
 
 	if (!Object.values(value.entries).every(isEntry)) {
-		return false;
+		return { status: 'invalid' };
 	}
 
 	const lazyIndexes = new Set(def.lazyIndexes ?? []);
 
 	for (const name of Object.keys(def.indexes ?? {})) {
 		if (!lazyIndexes.has(name) && !Object.hasOwn(value.indexes, name)) {
-			return false;
+			return { status: 'invalid' };
 		}
 	}
 
-	if (!isBuiltInIndexes(value.indexes, def.name)) {
-		return false;
+	const validators = def.indexValidators ?? {};
+
+	for (const name of Object.keys(def.indexes ?? {})) {
+		if (!Object.hasOwn(value.indexes, name)) {
+			if (!lazyIndexes.has(name)) {
+				return { status: 'invalid' };
+			}
+
+			continue;
+		}
+
+		const validator = validators[name];
+
+		if (typeof validator !== 'function') {
+			return { status: 'invalid' };
+		}
+
+		try {
+			if (!validator(value.indexes[name])) {
+				return { status: 'invalid' };
+			}
+		} catch {
+			return { status: 'invalid' };
+		}
+	}
+
+	return { status: 'valid', data: value as unknown as MaterializedCollection<T> };
+}
+
+async function indexesMatch<T extends Entry>(
+	def: CollectionDef<T>,
+	config: NoutiousConfig,
+	cached: MaterializedCollection<T>
+): Promise<boolean> {
+	const lazyIndexes = new Set(def.lazyIndexes ?? []);
+
+	for (const [name, provider] of Object.entries(def.indexes ?? {})) {
+		if (lazyIndexes.has(name)) {
+			continue;
+		}
+
+		const current = await provider(cached.entries, config);
+
+		if (!isDeepStrictEqual(current, cached.indexes[name])) {
+			return false;
+		}
 	}
 
 	return true;
@@ -123,11 +134,22 @@ export async function resolve<T extends Entry>(
 ): Promise<ResolvedCollection<T>> {
 	const cached: unknown = persisted?.collections?.[def.name];
 
+	if (cached === undefined) {
+		return { data: await materializeCollection(def, config), cacheHit: false };
+	}
+
+	const validation = validateMaterializedCollection(cached, def);
+
+	if (validation.status === 'invalid') {
+		consola.warn(`[Noutious] Invalid cached collection "${def.name}". Rebuilding cache.`);
+	}
+
 	if (
-		isMaterializedCollection(cached, def) &&
-		(await sourcesMatch(def, config, cached.sources))
+		validation.status === 'valid' &&
+		(await sourcesMatch(def, config, validation.data.sources)) &&
+		(await indexesMatch(def, config, validation.data))
 	) {
-		return { data: cached, cacheHit: true };
+		return { data: validation.data, cacheHit: true };
 	}
 
 	return { data: await materializeCollection(def, config), cacheHit: false };

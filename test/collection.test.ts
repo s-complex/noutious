@@ -76,8 +76,8 @@ describe('custom collections', () => {
 		const noutious = await createNoutious({ ...baseConfig, collections: [notes] });
 		expect(builds).toBe(0);
 
-		const first = await noutious.index<string[]>('notes', 'byStatus');
-		const second = await noutious.index<string[]>('notes', 'byStatus');
+		const first = await noutious.index('notes', 'byStatus');
+		const second = await noutious.index('notes', 'byStatus');
 
 		expect(second).toBe(first);
 		expect(builds).toBe(1);
@@ -186,5 +186,28 @@ describe('custom collections', () => {
 		} finally {
 			await rm(baseDir, { recursive: true, force: true });
 		}
+	});
+
+	test('rejects validators for unknown indexes', () => {
+		expect(() =>
+			defineCollection<Entry>({
+				name: 'invalid',
+				patterns: () => [],
+				key: () => '',
+				indexValidators: { missing: () => true },
+			})
+		).toThrow('defines a validator for unknown index "missing"');
+	});
+
+	test('rejects invalid index validators', () => {
+		expect(() =>
+			defineCollection<Entry>({
+				name: 'invalid',
+				patterns: () => [],
+				key: () => '',
+				indexes: { status: () => [] },
+				indexValidators: { status: null } as any,
+			})
+		).toThrow('requires a valid validator for index "status"');
 	});
 });

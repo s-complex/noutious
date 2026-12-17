@@ -53,6 +53,8 @@ export type IndexProvider<T extends Entry, TResult = unknown> = (
 	config: NoutiousConfig
 ) => TResult | Promise<TResult>;
 
+export type IndexValidator = (value: unknown) => boolean;
+
 export interface CollectionDef<T extends Entry = Entry> {
 	name: string;
 	version?: string;
@@ -64,6 +66,7 @@ export interface CollectionDef<T extends Entry = Entry> {
 		context: DeriveContext
 	) => { fields: Omit<T, 'frontmatter'>; consumed: string[] };
 	indexes?: Record<string, IndexProvider<T, unknown>>;
+	indexValidators?: Record<string, IndexValidator>;
 	lazyIndexes?: string[];
 }
 

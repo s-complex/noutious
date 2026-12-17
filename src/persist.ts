@@ -1,19 +1,15 @@
 import type { Data, MaterializedCollection, NoutiousConfig } from './types';
+import { isRecord } from './utils/validation';
 import pkg from '../package.json';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { consola } from 'consola';
-import { join } from 'pathe';
 
 const DATA_SCHEMA_VERSION = 2;
 const GENERATOR = `${pkg.name} v${pkg.version}`;
 
 const RETRYABLE_RENAME_ERRORS = new Set(['EPERM', 'EACCES', 'EBUSY']);
 const RENAME_MAX_ATTEMPTS = 5;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 function isData(value: unknown): value is Data {
 	if (
@@ -29,6 +25,16 @@ function isData(value: unknown): value is Data {
 	}
 
 	return true;
+}
+
+function warnCacheRead(message: string, target: string, error?: unknown): void {
+	const warning = `[Noutious] ${message} at "${target}". Rebuilding cache.`;
+
+	if (error === undefined) {
+		consola.warn(warning);
+	} else {
+		consola.warn(warning, error);
+	}
 }
 
 function getConfigHash(config: NoutiousConfig): string {
@@ -72,7 +78,7 @@ export const persistData = {
 			return;
 		}
 
-		const target = join(config.baseDir, 'data.json');
+		const target = `${config.baseDir}/data.json`;
 		const temp = `${target}.${process.pid}.${randomUUID()}.tmp`;
 
 		try {
@@ -102,7 +108,7 @@ export const persistData = {
 			return undefined;
 		}
 
-		const target = join(config.baseDir, 'data.json');
+		const target = `${config.baseDir}/data.json`;
 
 		let raw: string;
 
@@ -112,10 +118,7 @@ export const persistData = {
 			const code = (error as NodeJS.ErrnoException).code;
 
 			if (code !== 'ENOENT') {
-				consola.warn(
-					`[Noutious] Failed to read cache at "${target}". Rebuilding cache.`,
-					error
-				);
+				warnCacheRead('Failed to read cache', target, error);
 			}
 
 			return undefined;
@@ -126,16 +129,13 @@ export const persistData = {
 		try {
 			parsed = JSON.parse(raw);
 		} catch (error) {
-			consola.warn(
-				`[Noutious] Invalid JSON in cache at "${target}". Rebuilding cache.`,
-				error
-			);
+			warnCacheRead('Invalid JSON in cache', target, error);
 
 			return undefined;
 		}
 
 		if (!isData(parsed)) {
-			consola.warn(`[Noutious] Invalid cache structure at "${target}". Rebuilding cache.`);
+			warnCacheRead('Invalid cache structure in cache', target);
 
 			return undefined;
 		}
