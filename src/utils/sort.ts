@@ -1,5 +1,17 @@
-function getNestedValue(obj: any, path: string): any {
-	return path.split('.').reduce((acc, key) => acc?.[key], obj);
+function getNestedValue(obj: unknown, path: string): any {
+	return path.split('.').reduce<any>((value, key) => {
+		if (value === null || value === undefined) {
+			return undefined;
+		}
+
+		const target = Object(value);
+
+		if (!Object.hasOwn(target, key)) {
+			return undefined;
+		}
+
+		return target[key];
+	}, obj);
 }
 
 export type EntryComparator<T> = (a: T, b: T) => number;

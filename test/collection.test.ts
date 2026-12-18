@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'vitest';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { parse } from 'pathe';
+import { join, parse } from 'pathe';
 import { createNoutious, defineCollection, NotFoundError } from '../src/index';
 import type { Entry, NoutiousConfig } from '../src/types';
+import { createFieldSorter } from '../src/utils/sort';
 
 const baseConfig: Partial<NoutiousConfig> = {
 	baseDir: './test/fixture',
@@ -123,6 +123,23 @@ describe('custom collections', () => {
 		);
 	});
 
+	test('does not match inherited properties in where', async () => {
+		const noutious = await createNoutious({ ...baseConfig, collections: [makeNotes()] });
+
+		const result = await noutious.query('notes', { where: { 'constructor.name': 'Object' } });
+
+		expect(result).toEqual({});
+	});
+
+	test('does not sort by inherited properties', () => {
+		const first = Object.create({ order: 1 }) as Record<string, any>;
+		const second = Object.create({ order: 2 }) as Record<string, any>;
+
+		const sorter = createFieldSorter({ order: 1 });
+
+		expect(sorter(first, second)).toBe(0);
+	});
+
 	test('rejects duplicate entry keys', async () => {
 		const baseDir = await mkdtemp(join(tmpdir(), 'noutious-duplicate-'));
 
@@ -209,5 +226,23 @@ describe('custom collections', () => {
 				indexValidators: { status: null } as any,
 			})
 		).toThrow('requires a valid validator for index "status"');
+	});
+
+	test('supports dot paths through primitive values', async () => {
+		const noutious = await createNoutious({ ...baseConfig, collections: [makeNotes()] });
+
+		const result = await noutious.query('notes', { where: { 'title.length': 5 } });
+
+		expect(Object.keys(result).length).toBeGreaterThan(0);
+	});
+
+	test('does not read inherited properties from primitive values', async () => {
+		const noutious = await createNoutious({ ...baseConfig, collections: [makeNotes()] });
+
+		const result = await noutious.query('notes', {
+			where: { 'title.constructor.name': 'String' },
+		});
+
+		expect(result).toEqual({});
 	});
 });
