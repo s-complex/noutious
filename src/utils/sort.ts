@@ -1,14 +1,16 @@
 function getNestedValue(obj: unknown, path: string): any {
 	return path.split('.').reduce<any>((value, key) => {
-		if (
-			value === null ||
-			(typeof value !== 'object' && typeof value !== 'function') ||
-			!Object.hasOwn(value, key)
-		) {
+		if (value === null || value === undefined) {
 			return undefined;
 		}
 
-		return value[key];
+		const target = Object(value);
+
+		if (!Object.hasOwn(target, key)) {
+			return undefined;
+		}
+
+		return target[key];
 	}, obj);
 }
 

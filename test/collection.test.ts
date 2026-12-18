@@ -1,8 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { parse } from 'pathe';
+import { join, parse } from 'pathe';
 import { createNoutious, defineCollection, NotFoundError } from '../src/index';
 import type { Entry, NoutiousConfig } from '../src/types';
 import { createFieldSorter } from '../src/utils/sort';
@@ -227,5 +226,23 @@ describe('custom collections', () => {
 				indexValidators: { status: null } as any,
 			})
 		).toThrow('requires a valid validator for index "status"');
+	});
+
+	test('supports dot paths through primitive values', async () => {
+		const noutious = await createNoutious({ ...baseConfig, collections: [makeNotes()] });
+
+		const result = await noutious.query('notes', { where: { 'title.length': 5 } });
+
+		expect(Object.keys(result).length).toBeGreaterThan(0);
+	});
+
+	test('does not read inherited properties from primitive values', async () => {
+		const noutious = await createNoutious({ ...baseConfig, collections: [makeNotes()] });
+
+		const result = await noutious.query('notes', {
+			where: { 'title.constructor.name': 'String' },
+		});
+
+		expect(result).toEqual({});
 	});
 });

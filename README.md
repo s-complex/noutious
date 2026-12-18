@@ -52,7 +52,7 @@ Files are read from `blog/posts/**/*.md`, plus `blog/drafts/**/*.md` when `draft
 ```typescript
 const posts = await noutious.blog.queryPosts({
 	sort: { date: -1 }, // 1 ascending, -1 descending
-	includes: { categories: 'Noutious' }, // equality filter
+	includes: { categories: 'Noutious' }, // equality or array membership
 	limit: 5,
 });
 

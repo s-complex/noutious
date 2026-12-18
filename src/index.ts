@@ -125,24 +125,29 @@ function createBlogData(config: NoutiousConfig, runtime: CollectionRuntime<Post>
 		key: string,
 		options: Omit<PostsFilterOptions, 'limit'> = {}
 	): Promise<Post> {
-		const entries = Object.entries(posts);
-		const direction = options.sort?.date ?? -1;
-
-		const target = filterAndSortEntries(
-			entries.filter(([entryKey]) => entryKey === key),
-			options.includes ?? {}
-		);
-
-		if (target.length === 0) {
+		if (!Object.hasOwn(posts, key)) {
 			return Promise.reject(new NotFoundError('blog', key, config.baseDir));
 		}
 
-		const orderedKeys = filterAndSortEntries(entries, {}, createDateSorter(direction)).map(
-			([entryKey]) => entryKey
+		const direction = options.sort?.date ?? -1;
+		const filtered = filterAndSortEntries(
+			Object.entries(posts),
+			options.includes ?? {},
+			createDateSorter(direction)
 		);
 
+		const target = filtered.find(([entryKey]) => entryKey === key);
+
+		if (!target) {
+			return Promise.reject(
+				new NotFoundError('blog', key, config.baseDir, 'filter-mismatch')
+			);
+		}
+
+		const orderedKeys = filtered.map(([entryKey]) => entryKey);
+
 		return Promise.resolve({
-			...target[0][1],
+			...target[1],
 			surroundings: createSurroundings(orderedKeys, key, posts, {
 				reverse: direction === -1,
 			}),

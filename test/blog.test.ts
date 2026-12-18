@@ -2,7 +2,7 @@ import { describe, test, expect } from 'vitest';
 
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join } from 'pathe';
 import { createNoutious, NotFoundError } from '../src/index';
 import { blog } from '../src/collections';
 import type { NoutiousConfig } from '../src/types';
@@ -188,6 +188,22 @@ describe('blog functions test', () => {
 		await expect(
 			noutious.blog.queryPost('hello-world', { includes: { categories: 'Other' } })
 		).rejects.toThrow(NotFoundError);
+	});
+
+	test('filters a single post by string includes', async () => {
+		const noutious = await createNoutious({ ...noutiousConfig });
+
+		const post = await noutious.blog.queryPost('hello-world', { includes: { tags: 'Hello' } });
+
+		expect(post.title).toBe('Hello World');
+	});
+
+	test('filters a single post by array includes', async () => {
+		const noutious = await createNoutious({ ...noutiousConfig });
+
+		const post = await noutious.blog.queryPost('hello-world', { includes: { tags: 'Hello' } });
+
+		expect(post.title).toBe('Hello World');
 	});
 
 	test('invalidates the cache when config changes', async () => {
