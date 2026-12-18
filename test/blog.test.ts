@@ -199,11 +199,16 @@ describe('blog functions test', () => {
 	});
 
 	test('filters a single post by array includes', async () => {
-		const noutious = await createNoutious({ ...noutiousConfig });
+		const noutious = await createNoutious({
+			...noutiousConfig,
+			baseDir: './test/fixture-array',
+		});
 
-		const post = await noutious.blog.queryPost('hello-world', { includes: { tags: 'Hello' } });
+		const post = await noutious.blog.queryPost('array-includes', {
+			includes: { tags: 'tech' },
+		});
 
-		expect(post.title).toBe('Hello World');
+		expect(post.title).toBe('Array Includes');
 	});
 
 	test('invalidates the cache when config changes', async () => {
