@@ -52,7 +52,7 @@ export async function buildEntries<T extends Entry>(
 				Object.entries({ ...fields, frontmatter }).filter(
 					([, value]) => value !== undefined
 				)
-			) as T;
+			) as unknown as T;
 
 			return { key, fields: entry };
 		})

@@ -1,5 +1,4 @@
-import type { CollectionDef, Data, Entry, MaterializedCollection, NoutiousConfig } from './types';
-import { resolve } from './data';
+import type { CollectionDef, Entry, MaterializedCollection, NoutiousConfig } from './types';
 
 export interface CollectionRuntime<T extends Entry = Entry> {
 	def: CollectionDef<T>;
@@ -8,12 +7,12 @@ export interface CollectionRuntime<T extends Entry = Entry> {
 	pending: Map<string, Promise<unknown>>;
 }
 
-export async function createRuntime<T extends Entry>(
+export function createRuntime<T extends Entry>(
 	def: CollectionDef<T>,
 	config: NoutiousConfig,
-	persisted: Data | undefined
-): Promise<CollectionRuntime<T>> {
-	return { def, data: await resolve(def, config, persisted), config, pending: new Map() };
+	data: MaterializedCollection<T>
+): CollectionRuntime<T> {
+	return { def, data, config, pending: new Map() };
 }
 
 export function getRuntime<T extends Entry>(

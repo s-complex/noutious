@@ -1,4 +1,4 @@
-import type { CollectionDef, Doc, Entry, NoutiousConfig, Post } from './types';
+import type { CollectionDef, Doc, DocNavigationItem, Entry, NoutiousConfig, Post } from './types';
 import { parse, relative } from 'pathe';
 import { formatInTimeZone, toDate } from 'date-fns-tz';
 import { consola } from 'consola';
@@ -17,13 +17,22 @@ export function validateCollection(def: CollectionDef<any>): void {
 		throw new Error(`Collection "${def.name}" requires a key function`);
 	}
 
-	for (const name of def.lazyIndexes ?? []) {
-		const provider =
-			def.indexes && Object.prototype.hasOwnProperty.call(def.indexes, name)
-				? def.indexes[name]
-				: undefined;
+	for (const [name, validator] of Object.entries(def.indexValidators ?? {})) {
+		if (!def.indexes || !Object.hasOwn(def.indexes, name)) {
+			throw new Error(
+				`Collection "${def.name}" defines a validator for unknown index "${name}"`
+			);
+		}
 
-		if (!provider) {
+		if (typeof validator !== 'function') {
+			throw new Error(
+				`Collection "${def.name}" requires a valid validator for index "${name}"`
+			);
+		}
+	}
+
+	for (const name of def.lazyIndexes ?? []) {
+		if (!def.indexes || !Object.hasOwn(def.indexes, name)) {
 			throw new Error(`Collection "${def.name}" marks unknown index "${name}" as lazy`);
 		}
 	}
@@ -61,6 +70,41 @@ function toIsoDate(value: unknown, timeZone: string): string | undefined {
 	}
 
 	return formatInTimeZone(date, timeZone, "yyyy-MM-dd'T'HH:mm:ssXXX");
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isStringArray(value: unknown): value is string[] {
+	return Array.isArray(value) && value.every((item) => typeof item === 'string');
+}
+
+function isTaxonomies(value: unknown): boolean {
+	return isRecord(value) && isStringArray(value.categories) && isStringArray(value.tags);
+}
+
+function isDocNavigationItem(value: unknown): value is DocNavigationItem {
+	if (!isRecord(value) || typeof value.title !== 'string') {
+		return false;
+	}
+
+	if (value.path !== undefined && typeof value.path !== 'string') {
+		return false;
+	}
+
+	if (
+		value.children !== undefined &&
+		(!Array.isArray(value.children) || !value.children.every(isDocNavigationItem))
+	) {
+		return false;
+	}
+
+	return true;
+}
+
+function isDocsNavigation(value: unknown): boolean {
+	return Array.isArray(value) && value.every(isDocNavigationItem);
 }
 
 function addTaxonomy(set: Set<string>, value?: string | string[]): void {
@@ -118,6 +162,7 @@ export const blog: CollectionDef<Post> = defineCollection<Post>({
 			return { categories: Array.from(categories), tags: Array.from(tags) };
 		},
 	},
+	indexValidators: { taxonomies: isTaxonomies },
 });
 
 export const docs: CollectionDef<Doc> = defineCollection<Doc>({
@@ -152,4 +197,5 @@ export const docs: CollectionDef<Doc> = defineCollection<Doc>({
 		};
 	},
 	indexes: { navigation: (entries, config) => transformDocsNavigation(entries, config.baseDir) },
+	indexValidators: { navigation: isDocsNavigation },
 });
