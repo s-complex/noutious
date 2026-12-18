@@ -121,23 +121,28 @@ function createBlogData(config: NoutiousConfig, runtime: CollectionRuntime<Post>
 		return [...taxonomies.tags];
 	}
 
-	function queryPost(key: string, options: PostsFilterOptions = {}): Promise<Post> {
+	function queryPost(
+		key: string,
+		options: Omit<PostsFilterOptions, 'limit'> = {}
+	): Promise<Post> {
+		const entries = Object.entries(posts);
 		const direction = options.sort?.date ?? -1;
-		const entries = filterAndSortEntries(
-			Object.entries(posts),
-			{},
-			createDateSorter(direction)
-		);
-		const index = entries.findIndex(([entryKey]) => entryKey === key);
 
-		if (index === -1) {
+		const target = filterAndSortEntries(
+			entries.filter(([entryKey]) => entryKey === key),
+			options.includes ?? {}
+		);
+
+		if (target.length === 0) {
 			return Promise.reject(new NotFoundError('blog', key, config.baseDir));
 		}
 
-		const orderedKeys = entries.map(([entryKey]) => entryKey);
+		const orderedKeys = filterAndSortEntries(entries, {}, createDateSorter(direction)).map(
+			([entryKey]) => entryKey
+		);
 
 		return Promise.resolve({
-			...entries[index][1],
+			...target[0][1],
 			surroundings: createSurroundings(orderedKeys, key, posts, {
 				reverse: direction === -1,
 			}),

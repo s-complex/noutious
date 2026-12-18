@@ -176,6 +176,20 @@ describe('blog functions test', () => {
 		expect(Object.keys(posts)).toEqual(['hello-world']);
 	});
 
+	test('filters a single post by includes', async () => {
+		const noutious = await createNoutious({ ...noutiousConfig });
+
+		const post = await noutious.blog.queryPost('hello-world', {
+			includes: { categories: 'Default' },
+		});
+
+		expect(post.title).toBe('Hello World');
+
+		await expect(
+			noutious.blog.queryPost('hello-world', { includes: { categories: 'Other' } })
+		).rejects.toThrow(NotFoundError);
+	});
+
 	test('invalidates the cache when config changes', async () => {
 		await createNoutious({ ...noutiousConfig, persist: true, raw: true });
 		const withRaw = JSON.parse(await readFile(`${fixtureDir}/data.json`, 'utf-8'));

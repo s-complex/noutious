@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { parse } from 'pathe';
 import { createNoutious, defineCollection, NotFoundError } from '../src/index';
 import type { Entry, NoutiousConfig } from '../src/types';
+import { createFieldSorter } from '../src/utils/sort';
 
 const baseConfig: Partial<NoutiousConfig> = {
 	baseDir: './test/fixture',
@@ -121,6 +122,23 @@ describe('custom collections', () => {
 		await expect(noutious.index('notes', 'constructor')).rejects.toThrow(
 			'Collection "notes" has no index "constructor"'
 		);
+	});
+
+	test('does not match inherited properties in where', async () => {
+		const noutious = await createNoutious({ ...baseConfig, collections: [makeNotes()] });
+
+		const result = await noutious.query('notes', { where: { 'constructor.name': 'Object' } });
+
+		expect(result).toEqual({});
+	});
+
+	test('does not sort by inherited properties', () => {
+		const first = Object.create({ order: 1 }) as Record<string, any>;
+		const second = Object.create({ order: 2 }) as Record<string, any>;
+
+		const sorter = createFieldSorter({ order: 1 });
+
+		expect(sorter(first, second)).toBe(0);
 	});
 
 	test('rejects duplicate entry keys', async () => {

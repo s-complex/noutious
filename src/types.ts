@@ -131,7 +131,7 @@ interface BlogData {
 	queryPosts: (options?: PostsFilterOptions) => Promise<Record<string, Post>>;
 	queryCategories: () => Promise<string[]>;
 	queryTags: () => Promise<string[]>;
-	queryPost: (key: string, options?: PostsFilterOptions) => Promise<Post>;
+	queryPost: (key: string, options?: Omit<PostsFilterOptions, 'limit'>) => Promise<Post>;
 }
 
 interface DocsData {

@@ -56,7 +56,8 @@ const posts = await noutious.blog.queryPosts({
 	limit: 5,
 });
 
-const post = await noutious.blog.queryPost('hello-world');
+const post = await noutious.blog.queryPost('hello-world', { includes: { categories: 'Noutious' } });
+
 const categories = await noutious.blog.queryCategories();
 const tags = await noutious.blog.queryTags();
 ```
@@ -171,6 +172,14 @@ If `derive` is omitted, `title`, `content`, `excerpt` and `raw` are filled from 
 Entries and indexes must be JSON serializable; they are written to `data.json` when `persist: true`.
 
 ### Query options
+
+Blog query options:
+
+- `queryPosts()` supports `sort`, `includes` and `limit`.
+- `queryPost()` supports `sort` and `includes`, but not `limit`. It throws `NotFoundError` when the requested post does not exist or does not match the filters.
+- Blog `includes` supports equality and array membership. It checks whether the entry's value equals the expected value or, when the entry value is an array, contains it.
+
+Custom collection query options:
 
 ```ts
 interface QueryOptions {
