@@ -76,8 +76,8 @@ async function getSourceFiles<T extends Entry>(
 	config: NoutiousConfig
 ): Promise<string[]> {
 	const [entryFiles, extraFiles] = await Promise.all([
-		scan(def.patterns(config)),
-		def.extraSources ? scan(def.extraSources(config)) : Promise.resolve([]),
+		scan(def.patterns(config), config.baseDir),
+		def.extraSources ? scan(def.extraSources(config), config.baseDir) : Promise.resolve([]),
 	]);
 
 	return [...entryFiles, ...extraFiles];
@@ -131,8 +131,8 @@ export async function materializeCollection<T extends Entry>(
 	def: CollectionDef<T>,
 	config: NoutiousConfig
 ): Promise<MaterializedCollection<T>> {
-	const entryFiles = await scan(def.patterns(config));
-	const extraFiles = def.extraSources ? await scan(def.extraSources(config)) : [];
+	const entryFiles = await scan(def.patterns(config), config.baseDir);
+	const extraFiles = def.extraSources ? await scan(def.extraSources(config), config.baseDir) : [];
 	const sources = await collectSources([...entryFiles, ...extraFiles], config.baseDir);
 	const entries = await buildEntries(entryFiles, def, config);
 	const indexes: Record<string, unknown> = {};

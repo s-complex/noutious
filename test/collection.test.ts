@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, parse } from 'pathe';
+import { join, parse, relative, resolve } from 'pathe';
 import { createNoutious, defineCollection, NotFoundError } from '../src/index';
 import type { Entry, NoutiousConfig } from '../src/types';
 import { createFieldSorter } from '../src/utils/sort';
@@ -13,10 +13,31 @@ const baseConfig: Partial<NoutiousConfig> = {
 	timeZone: 'Asia/Shanghai',
 };
 
-function makeNotes() {
+async function withNotesFixture<T>(
+	prefix: string,
+	callback: (baseDir: string) => Promise<T>,
+	parentDir = tmpdir()
+): Promise<T> {
+	const baseDir = await mkdtemp(join(parentDir, prefix));
+
+	try {
+		await mkdir(join(baseDir, 'notes'), { recursive: true });
+		await writeFile(
+			join(baseDir, 'notes', 'alpha.md'),
+			'---\ntitle: Alpha\n---\n\nAlpha body\n'
+		);
+
+		return await callback(baseDir);
+	} finally {
+		await rm(baseDir, { recursive: true, force: true });
+	}
+}
+
+function makeNotes(options: { extraSources?: (config: NoutiousConfig) => string[] } = {}) {
 	return defineCollection<Entry>({
 		name: 'notes',
 		patterns: (config: NoutiousConfig) => [`${config.baseDir}/notes/**/*.md`],
+		...(options.extraSources ? { extraSources: options.extraSources } : {}),
 		key: (absPath: string) => parse(absPath).name,
 		indexes: {
 			byStatus: (entries) => {
@@ -24,7 +45,6 @@ function makeNotes() {
 
 				for (const [key, entry] of Object.entries(entries)) {
 					const status = entry.frontmatter.status as string;
-
 					(result[status] ??= []).push(key);
 				}
 
@@ -244,5 +264,186 @@ describe('custom collections', () => {
 		});
 
 		expect(result).toEqual({});
+	});
+
+	describe('path handling', () => {
+		test('scans files when baseDir contains glob characters', async () => {
+			const baseDir = await mkdtemp(join(tmpdir(), 'noutious-(1)-'));
+
+			try {
+				await mkdir(join(baseDir, 'notes'), { recursive: true });
+				await writeFile(
+					join(baseDir, 'notes', 'alpha.md'),
+					'---\ntitle: Alpha\n---\n\nAlpha body\n'
+				);
+
+				const notes = defineCollection<Entry>({
+					name: 'notes',
+					patterns: (config: NoutiousConfig) => [`${config.baseDir}/notes/**/*.md`],
+					key: (absPath: string) => parse(absPath).name,
+				});
+
+				const noutious = await createNoutious({
+					baseDir,
+					persist: false,
+					raw: false,
+					timeZone: 'Asia/Shanghai',
+					collections: [notes],
+				});
+
+				const result = await noutious.query('notes');
+
+				expect(Object.keys(result)).toEqual(['alpha']);
+			} finally {
+				await rm(baseDir, { recursive: true, force: true });
+			}
+		});
+
+		test('scans extra sources when nested paths contain glob characters', async () => {
+			await withNotesFixture('noutious-(1)-', async (baseDir) => {
+				await mkdir(join(baseDir, 'meta-(x)'), { recursive: true });
+				await writeFile(join(baseDir, 'meta-(x)', 'index.json'), '{}');
+
+				const notes = makeNotes({
+					extraSources: (config) => [`${config.baseDir}/meta-(x)/**/*.json`],
+				});
+
+				await createNoutious({
+					baseDir,
+					persist: true,
+					raw: false,
+					timeZone: 'Asia/Shanghai',
+					collections: [notes],
+				});
+
+				const data = JSON.parse(await readFile(join(baseDir, 'data.json'), 'utf-8'));
+				const sources = data.collections.notes.sources as Array<{ path: string }>;
+
+				expect(sources.map((source) => source.path)).toContain('meta-(x)/index.json');
+			});
+		});
+
+		test('scans files when baseDir has a trailing separator', async () => {
+			const baseDir = await mkdtemp(join(tmpdir(), 'noutious-trailing-'));
+
+			try {
+				await mkdir(join(baseDir, 'notes'), { recursive: true });
+				await writeFile(
+					join(baseDir, 'notes', 'alpha.md'),
+					'---\ntitle: Alpha\n---\n\nAlpha body\n'
+				);
+
+				const notes = defineCollection<Entry>({
+					name: 'notes',
+					patterns: (config: NoutiousConfig) => [`${config.baseDir}/notes/**/*.md`],
+					key: (absPath: string) => parse(absPath).name,
+				});
+
+				const noutious = await createNoutious({
+					baseDir: `${baseDir}/`,
+					persist: false,
+					raw: false,
+					timeZone: 'Asia/Shanghai',
+					collections: [notes],
+				});
+
+				const result = await noutious.query('notes');
+
+				expect(Object.keys(result)).toEqual(['alpha']);
+			} finally {
+				await rm(baseDir, { recursive: true, force: true });
+			}
+		});
+
+		test('preserves patterns outside baseDir', async () => {
+			const baseDir = await mkdtemp(join(tmpdir(), 'noutious-root-'));
+			const externalDir = await mkdtemp(join(tmpdir(), 'noutious-external-'));
+
+			try {
+				await mkdir(join(externalDir, 'notes'), { recursive: true });
+				await writeFile(
+					join(externalDir, 'notes', 'alpha.md'),
+					'---\ntitle: Alpha\n---\n\nAlpha body\n'
+				);
+
+				const notes = defineCollection<Entry>({
+					name: 'notes',
+					patterns: () => [`${externalDir}/notes/**/*.md`],
+					key: (absPath: string) => parse(absPath).name,
+				});
+
+				const noutious = await createNoutious({
+					baseDir,
+					persist: false,
+					raw: false,
+					timeZone: 'Asia/Shanghai',
+					collections: [notes],
+				});
+
+				const result = await noutious.query('notes');
+
+				expect(Object.keys(result)).toEqual(['alpha']);
+			} finally {
+				await Promise.all([
+					rm(baseDir, { recursive: true, force: true }),
+					rm(externalDir, { recursive: true, force: true }),
+				]);
+			}
+		});
+
+		test('scans files when baseDir and pattern use different path forms', async () => {
+			const baseDir = await mkdtemp(join(tmpdir(), 'noutious-path-'));
+
+			try {
+				await mkdir(join(baseDir, 'notes'), { recursive: true });
+				await writeFile(
+					join(baseDir, 'notes', 'alpha.md'),
+					'---\ntitle: Alpha\n---\n\nAlpha body\n'
+				);
+
+				const notes = defineCollection<Entry>({
+					name: 'notes',
+					patterns: (config: NoutiousConfig) => [
+						`${resolve(config.baseDir)}/notes/**/*.md`,
+					],
+					key: (absPath: string) => parse(absPath).name,
+				});
+
+				const noutious = await createNoutious({
+					baseDir: `./${relative(process.cwd(), baseDir)}`,
+					persist: false,
+					raw: false,
+					timeZone: 'Asia/Shanghai',
+					collections: [notes],
+				});
+
+				const result = await noutious.query('notes');
+
+				expect(Object.keys(result)).toEqual(['alpha']);
+			} finally {
+				await rm(baseDir, { recursive: true, force: true });
+			}
+		});
+		test('scans files when relative baseDir contains glob characters', async () => {
+			await withNotesFixture(
+				'noutious-(1)-',
+				async (absoluteBaseDir) => {
+					const baseDir = `./${relative(process.cwd(), absoluteBaseDir)}`;
+
+					const noutious = await createNoutious({
+						baseDir,
+						persist: false,
+						raw: false,
+						timeZone: 'Asia/Shanghai',
+						collections: [makeNotes()],
+					});
+
+					const result = await noutious.query('notes');
+
+					expect(Object.keys(result)).toEqual(['alpha']);
+				},
+				process.cwd()
+			);
+		});
 	});
 });
