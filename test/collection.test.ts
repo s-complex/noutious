@@ -13,10 +13,31 @@ const baseConfig: Partial<NoutiousConfig> = {
 	timeZone: 'Asia/Shanghai',
 };
 
-function makeNotes() {
+async function withNotesFixture<T>(
+	prefix: string,
+	callback: (baseDir: string) => Promise<T>,
+	parentDir = tmpdir()
+): Promise<T> {
+	const baseDir = await mkdtemp(join(parentDir, prefix));
+
+	try {
+		await mkdir(join(baseDir, 'notes'), { recursive: true });
+		await writeFile(
+			join(baseDir, 'notes', 'alpha.md'),
+			'---\ntitle: Alpha\n---\n\nAlpha body\n'
+		);
+
+		return await callback(baseDir);
+	} finally {
+		await rm(baseDir, { recursive: true, force: true });
+	}
+}
+
+function makeNotes(options: { extraSources?: (config: NoutiousConfig) => string[] } = {}) {
 	return defineCollection<Entry>({
 		name: 'notes',
 		patterns: (config: NoutiousConfig) => [`${config.baseDir}/notes/**/*.md`],
+		...(options.extraSources ? { extraSources: options.extraSources } : {}),
 		key: (absPath: string) => parse(absPath).name,
 		indexes: {
 			byStatus: (entries) => {
@@ -24,7 +45,6 @@ function makeNotes() {
 
 				for (const [key, entry] of Object.entries(entries)) {
 					const status = entry.frontmatter.status as string;
-
 					(result[status] ??= []).push(key);
 				}
 
@@ -279,26 +299,13 @@ describe('custom collections', () => {
 			}
 		});
 
-		test('scans extra sources when baseDir contains glob characters', async () => {
-			const baseDir = await mkdtemp(join(tmpdir(), 'noutious-(1)-'));
+		test('scans extra sources when nested paths contain glob characters', async () => {
+			await withNotesFixture('noutious-(1)-', async (baseDir) => {
+				await mkdir(join(baseDir, 'meta-(x)'), { recursive: true });
+				await writeFile(join(baseDir, 'meta-(x)', 'index.json'), '{}');
 
-			try {
-				await mkdir(join(baseDir, 'notes'), { recursive: true });
-				await mkdir(join(baseDir, 'metadata'), { recursive: true });
-
-				await writeFile(
-					join(baseDir, 'notes', 'alpha.md'),
-					'---\ntitle: Alpha\n---\n\nAlpha body\n'
-				);
-				await writeFile(join(baseDir, 'metadata', 'index.json'), '{}');
-
-				const notes = defineCollection<Entry>({
-					name: 'notes',
-					patterns: (config: NoutiousConfig) => [`${config.baseDir}/notes/**/*.md`],
-					extraSources: (config: NoutiousConfig) => [
-						`${config.baseDir}/metadata/**/*.json`,
-					],
-					key: (absPath: string) => parse(absPath).name,
+				const notes = makeNotes({
+					extraSources: (config) => [`${config.baseDir}/meta-(x)/**/*.json`],
 				});
 
 				await createNoutious({
@@ -312,10 +319,8 @@ describe('custom collections', () => {
 				const data = JSON.parse(await readFile(join(baseDir, 'data.json'), 'utf-8'));
 				const sources = data.collections.notes.sources as Array<{ path: string }>;
 
-				expect(sources.map((source) => source.path)).toContain('metadata/index.json');
-			} finally {
-				await rm(baseDir, { recursive: true, force: true });
-			}
+				expect(sources.map((source) => source.path)).toContain('meta-(x)/index.json');
+			});
 		});
 
 		test('scans files when baseDir has a trailing separator', async () => {
@@ -418,6 +423,27 @@ describe('custom collections', () => {
 			} finally {
 				await rm(baseDir, { recursive: true, force: true });
 			}
+		});
+		test('scans files when relative baseDir contains glob characters', async () => {
+			await withNotesFixture(
+				'noutious-(1)-',
+				async (absoluteBaseDir) => {
+					const baseDir = `./${relative(process.cwd(), absoluteBaseDir)}`;
+
+					const noutious = await createNoutious({
+						baseDir,
+						persist: false,
+						raw: false,
+						timeZone: 'Asia/Shanghai',
+						collections: [makeNotes()],
+					});
+
+					const result = await noutious.query('notes');
+
+					expect(Object.keys(result)).toEqual(['alpha']);
+				},
+				process.cwd()
+			);
 		});
 	});
 });

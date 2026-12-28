@@ -1,24 +1,41 @@
 import { escapePath, glob } from 'tinyglobby';
-import { resolve, normalize } from 'pathe';
+import { isAbsolute, relative, resolve } from 'pathe';
 
-function escapeBaseDir(pattern: string, baseDir: string): string {
-	const negative = pattern.startsWith('!');
-	const value = negative ? pattern.slice(1) : pattern;
+const GLOB_SEGMENT = /[*?[\]{}]|[!+@?*]\(/;
 
-	const root = resolve(baseDir);
-	const normalizedPattern = normalize(value);
-	const prefix = `${root}/`;
+function escapePattern(pattern: string, root: string): string {
+	const isNegative = pattern.startsWith('!');
+	const patternBody = isNegative ? pattern.slice(1) : pattern;
+	const absolutePattern = resolve(patternBody);
+	const relativePattern = relative(root, absolutePattern);
 
-	if (!normalizedPattern.startsWith(prefix)) {
+	if (
+		relativePattern === '..' ||
+		relativePattern.startsWith('../') ||
+		isAbsolute(relativePattern)
+	) {
 		return pattern;
 	}
 
-	return `${negative ? '!' : ''}${escapePath(root)}${normalizedPattern.slice(root.length)}`;
+	const escapedRoot = escapePath(root).replace(/\/+$/, '') || '/';
+	const escapedSegments = relativePattern
+		.split('/')
+		.map((segment) => (GLOB_SEGMENT.test(segment) ? segment : escapePath(segment)));
+
+	const escapedPath =
+		relativePattern === ''
+			? escapedRoot
+			: `${escapedRoot}${escapedRoot.endsWith('/') ? '' : '/'}${escapedSegments.join('/')}`;
+
+	return `${isNegative ? '!' : ''}${escapedPath}`;
 }
 
 export async function scan(patterns: string[], baseDir?: string): Promise<string[]> {
 	const escapedPatterns = baseDir
-		? patterns.map((pattern) => escapeBaseDir(pattern, baseDir))
+		? (() => {
+				const root = resolve(baseDir);
+				return patterns.map((pattern) => escapePattern(pattern, root));
+			})()
 		: patterns;
 
 	return await glob(escapedPatterns, { absolute: true });
